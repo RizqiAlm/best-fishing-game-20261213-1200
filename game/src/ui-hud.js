@@ -1,6 +1,4 @@
-// ARUS DAWN — HUD drawn in the sky band and the bottom dock, never over
-// the water where the fish are. Panels are warm cream with indigo ink so
-// they read at contact-sheet size against the turquoise lagoon.
+// ui-hud.js — sky-band HUD + bottom dock; cream panels, indigo ink.
 
 export const INK = '#173a4d';
 export const CREAM = '#fff6e3';
@@ -52,7 +50,6 @@ export function bigTitle(ctx, text, x, y, size, fill = CREAM, stroke = INK) {
   ctx.fillText(text, x, y);
 }
 
-// Sun-path dial: four stops Dawn/Noon/Dusk/Night, current one lit.
 export function drawTimeDial(ctx, x, y, r, timeIdx, names, labels = true) {
   ctx.beginPath();
   ctx.arc(x, y, r, Math.PI, 0);
@@ -77,14 +74,12 @@ export function drawTimeDial(ctx, x, y, r, timeIdx, names, labels = true) {
   }
 }
 
-// Top sky band: day, spot, time dial, coins, catch counter, contracts.
 export function drawTopBand(ctx, W, s) {
   panel(ctx, 14, 12, W - 28, 74, 16, 'rgba(255,246,227,0.88)');
   label(ctx, `DAY ${s.day}`, 36, 38, 24, INK, 'left', 900);
   label(ctx, s.spotName, 36, 66, 16, TEAL, 'left', 800);
   drawTimeDial(ctx, 330, 68, 30, s.timeIdx, s.timeNames, false);
   label(ctx, s.timeName.toUpperCase(), 330, 30, 15, CORAL, 'center', 900);
-  // coin purse
   ctx.beginPath();
   ctx.arc(W - 392, 49, 17, 0, Math.PI * 2);
   ctx.fillStyle = GOLD;
@@ -94,13 +89,11 @@ export function drawTopBand(ctx, W, s) {
   ctx.stroke();
   label(ctx, '◉', W - 392, 50, 17, '#8a5d02', 'center', 900);
   label(ctx, `${s.coins}`, W - 366, 49, 25, INK, 'left', 900);
-  // catch counter with a little fish glyph
   label(ctx, '🐟', W - 262, 49, 24, INK, 'center');
   label(ctx, `${s.caught} caught`, W - 238, 49, 20, INK, 'left', 900);
   label(ctx, `📜 ${s.contractsDone}/${s.contractsTotal}`, W - 36, 49, 19, INK, 'right', 900);
 }
 
-// Bottom dock strip: content stats left, controls hint right.
 export function drawFooter(ctx, W, H, stats, hint) {
   ctx.fillStyle = 'rgba(11,59,77,0.88)';
   ctx.fillRect(0, H - 44, W, 44);
@@ -110,7 +103,6 @@ export function drawFooter(ctx, W, H, stats, hint) {
   label(ctx, hint, W - 22, H - 21, 15, 'rgba(255,246,227,0.85)', 'right', 700);
 }
 
-// Vertical TENSION meter: green safe zone, gold strain, red snap zone.
 export function drawTensionMeter(ctx, x, y, h, value) {
   const w = 34;
   panel(ctx, x - 18, y - 40, w + 36, h + 66, 14, 'rgba(255,246,227,0.92)');
@@ -146,7 +138,6 @@ export function drawTensionMeter(ctx, x, y, h, value) {
     v > 0.8 ? '#c9184a' : TEAL, 'center', 900);
 }
 
-// Cast power arc meter near the boat.
 export function drawPowerMeter(ctx, x, y, power) {
   panel(ctx, x - 10, y - 34, 220, 62, 12, 'rgba(255,246,227,0.92)');
   label(ctx, 'CAST POWER', x + 100, y - 16, 14, INK, 'center', 900);
@@ -163,7 +154,6 @@ export function drawPowerMeter(ctx, x, y, power) {
   ctx.strokeRect(x, y, 200, 16);
 }
 
-// Big moment banner across the sky: PERFECT HOOK! / species + kg.
 export function drawCatchBanner(ctx, W, text, sub, scale = 1) {
   const y = 138;
   ctx.save();
@@ -175,7 +165,6 @@ export function drawCatchBanner(ctx, W, text, sub, scale = 1) {
   ctx.restore();
 }
 
-// Small floating message pill centered in the sky.
 export function drawMessage(ctx, W, text, fill = INK) {
   ctx.font = '800 21px system-ui, sans-serif';
   const w = ctx.measureText(text).width + 44;
