@@ -1,18 +1,14 @@
-// cast-fight.js — mesin cast, seam, pilih spesies, dan fight ARUS DAWN.
-// Logika murni: tidak menggambar apa pun. main.js membaca state dan
-// events dari sini lalu melukisnya di canvas.
+// cast-fight.js — cast, seam, species pick, fight (pure logic).
 
 import { speciesForSpot } from './data-species.js';
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
-// Stat data bisa ditulis 0..1 atau skala 1..10; normalkan ke ~0..1.
 function stat01(v, fallback) {
   if (typeof v !== 'number' || !Number.isFinite(v)) return fallback;
   return v > 1.5 ? clamp(v / 10, 0.05, 1) : clamp(v, 0.05, 1.2);
 }
 
-// RNG deterministik (mulberry32): seed sama -> urutan sama persis.
 export function mulberry32(seed) {
   let a = seed >>> 0;
   return function rng() {
@@ -24,34 +20,67 @@ export function mulberry32(seed) {
   };
 }
 
-// Jarak lemparan 120..620 px. Kurva pangkat membuat power rendah terasa
-// pendek dan power penuh benar-benar meluncur; rod kuat menggeser kurva.
 export function castDistance(power01, rod) {
   const p = clamp(power01 || 0, 0, 1);
   const raw = rod && rod.stats ? rod.stats.power : undefined;
   let rodFactor = 1;
   if (typeof raw === 'number' && Number.isFinite(raw)) {
-    // power rod di data 0.35 (bambu) .. 1 (legenda): petakan ke faktor
-    // jarak ~0.86..1.18, jadi rod awal mentok ~547px, legenda 620px.
     rodFactor = raw > 1.5 ? clamp(0.72 + raw * 0.11, 0.8, 1.35)
       : 0.68 + clamp(raw, 0, 1) * 0.5;
   }
   return Math.round(clamp(120 + 500 * Math.pow(p, 1.25) * rodFactor, 120, 620));
 }
 
-// Mendarat di pita arus (seam) = peluang ikan bagus berlipat.
 export function seamBonus(landX, seam) {
   if (!seam) return { onSeam: false, mult: 1 };
   const onSeam = Math.abs(landX - seam.x) < seam.width / 2;
   return { onSeam, mult: onSeam ? 2 : 1 };
 }
 
+// Weather: bite/rare/arus multipliers.
+export const WEATHER_TABLE = [
+  { id: 'dawn-glass', name: 'Glass Dawn', icon: '◌', biteMul: 1, rareMul: 1.1, arusMul: 0.9, blurb: 'Mirror water.' },
+  { id: 'trade-wind', name: 'Trade Wind', icon: '≋', biteMul: 1.15, rareMul: 1, arusMul: 1.2, blurb: 'Push on the seam.' },
+  { id: 'rain-squall', name: 'Rain Squall', icon: '///', biteMul: 1.3, rareMul: 1.25, arusMul: 1.1, blurb: 'Bold feeding.' },
+  { id: 'spring-tide', name: 'Spring Tide', icon: '▲', biteMul: 1.2, rareMul: 1.4, arusMul: 1.5, blurb: 'Seam runs hard.' },
+  { id: 'moon-glow', name: 'Moon Glow', icon: '☾', biteMul: 0.9, rareMul: 1.6, arusMul: 0.8, blurb: 'Strange visitors.' },
+];
+const WEATHER_W = [30, 28, 18, 14, 10];
+
+export function weatherForDay(dayNum, rng) {
+  const r = rng || mulberry32((Math.floor(dayNum || 0) * 2654435761) >>> 0);
+  let roll = r() * 100;
+  for (let i = 0; i < WEATHER_TABLE.length; i++) {
+    roll -= WEATHER_W[i];
+    if (roll < 0) return WEATHER_TABLE[i];
+  }
+  return WEATHER_TABLE[0];
+}
+
+// Seasons: 7-day blocks, favoured family + rareMul.
+export const SEASON_TABLE = [
+  { id: 'barat-monsoon', name: 'Barat Monsoon', favFamily: 'bottom', rareMul: 1.2 },
+  { id: 'pancaroba-turn', name: 'Pancaroba Turn', favFamily: 'surface', rareMul: 1.1 },
+  { id: 'timur-dry', name: 'Timur Dry', favFamily: 'pelagic', rareMul: 1.3 },
+  { id: 'arus-dalam', name: 'Arus Dalam', favFamily: 'reef', rareMul: 1.4 },
+];
+
+export function seasonForDay(dayNum) {
+  const d = ((Math.floor(dayNum || 0) % 28) + 28) % 28;
+  return SEASON_TABLE[Math.floor(d / 7)];
+}
+
+export function forecastFor(dayNum) {
+  const d = Math.floor(dayNum || 0);
+  return [0, 1, 2].map((k) => ({
+    day: d + k, weather: weatherForDay(d + k), season: seasonForDay(d + k),
+  }));
+}
+
 const RARITY_WEIGHT = [0, 100, 55, 28, 13, 5];
 
-// Pilih spesies dari pool spot. Rarity tinggi langka; seam menaikkan
-// bobot rarity>=3 (x3) dan ikan berbadan besar; bait menarik rarity
-// dan tag yang cocok profil/spot memberi bonus besar.
-export function pickSpecies(rng, spotId, timeId, onSeam, bait) {
+// Weighted pick: seam/bait/weather/season bias rarity.
+export function pickSpecies(rng, spotId, timeId, onSeam, bait, opts) {
   let pool = speciesForSpot(spotId, timeId) || [];
   if (!pool.length) return null;
   if (timeId) {
@@ -69,13 +98,20 @@ export function pickSpecies(rng, spotId, timeId, onSeam, bait) {
     let w = RARITY_WEIGHT[rarity];
     if (onSeam) {
       if (rarity >= 3) w *= 3;
-      w *= 1 + clamp((s.maxKg || 0) / 24, 0, 1.1); // badan besar ikut naik
+      w *= 1 + clamp((s.maxKg || 0) / 24, 0, 1.1);
     }
     w *= 1 + attract * (rarity - 1) * 0.4;
-    if (tag === 'any') w *= 1.15; // umpan serbaguna: sedikit untuk semua
+    if (tag === 'any') w *= 1.15;
     else if (tag && (s.profile === tag || (s.spots && s.spots.includes(tag)))) {
       w *= 2.2;
     }
+    if (tag && tag !== 'any' && s.family && s.family === tag) w *= 3;
+    const wx = opts && opts.weather, sz = opts && opts.season;
+    if (rarity >= 3) {
+      if (wx && wx.rareMul) w *= Math.pow(wx.rareMul, rarity - 2);
+      if (sz && sz.rareMul) w *= Math.pow(sz.rareMul, rarity - 2);
+    }
+    if (sz && s.family && s.family === sz.favFamily) w *= 1.8;
     total += w;
     return w;
   });
@@ -88,18 +124,16 @@ export function pickSpecies(rng, spotId, timeId, onSeam, bait) {
   return pool[pool.length - 1];
 }
 
-// Berat miring ke kecil (pangkat >1); di seam distribusi bergeser besar.
 export function rollWeight(rng, species, onSeam) {
   const f = Math.pow(rng(), onSeam ? 0.72 : 2.2);
   const kg = species.minKg + (species.maxKg - species.minKg) * f;
   return clamp(Math.round(kg * 10) / 10, species.minKg, species.maxKg);
 }
 
-// Jadwal "tell" sebelum TAKE: 1-3 nibble palsu, lalu satu take di akhir.
-// Rarity tinggi = lebih lama menunggu dan lebih banyak tipuan.
+// Nibble tells, then the TAKE.
 export function tellSchedule(rng, species) {
   const rarity = clamp(species.rarity || 1, 1, 5);
-  let nibbles = 1 + Math.floor(rng() * 2); // 1-2
+  let nibbles = 1 + Math.floor(rng() * 2);
   if (rarity >= 4 && rng() < 0.75) nibbles += 1;
   nibbles = clamp(nibbles, 1, 3);
   const events = [];
@@ -113,17 +147,15 @@ export function tellSchedule(rng, species) {
   return events;
 }
 
-// Jendela hook saat TAKE; perfectWindow adalah zona hook sempurna di
-// awal jendela. Hook sempurna sebelumnya melebarkan jendela berikutnya.
 export function hookWindow(perfect) {
   return { window: perfect ? 0.68 : 0.55, perfectWindow: 0.18 };
 }
 
 function phaseDuration(phase, state, rng) {
-  const tired = 1 - state.stamina; // ikan lelah: run makin pendek
+  const tired = 1 - state.stamina;
   if (phase === 'run') return (1.45 + rng() * 0.85) * (1 - tired * 0.35);
   if (phase === 'turn') return 1.5 + rng() * 0.9;
-  return 0.7 + rng() * 0.5; // shake
+  return 0.7 + rng() * 0.5;
 }
 
 function nextPhase(state, rng) {
@@ -131,13 +163,17 @@ function nextPhase(state, rng) {
   if (state.phase === 'turn') {
     return rng() < 0.35 + state.shakeN * 0.4 ? 'shake' : 'run';
   }
-  return rng() < 0.62 ? 'run' : 'turn'; // sesudah shake
+  return rng() < 0.62 ? 'run' : 'turn';
 }
 
-// State fight. dist 1 = jauh di seam, 0 = di sisi jukung.
-// tension 0..1.3; di atas 1 tali mulai menyerah (overT menumpuk).
-export function createFight(species, kg, line) {
+// Fight state: dist 1=seam, 0=boat; tension 0..1.3.
+export function createFight(species, kg, line, reel) {
   const fight = species.fight || {};
+  const rs = reel && reel.stats ? reel.stats : {};
+  const reelSpeed = typeof rs.speed === 'number' && Number.isFinite(rs.speed)
+    ? 0.75 + stat01(rs.speed, 0.33) * 0.75 : 1;
+  const reelDrag = typeof rs.drag === 'number' && Number.isFinite(rs.drag)
+    ? clamp(rs.drag > 1.5 ? rs.drag / 10 : rs.drag, 0, 1) : 0;
   const tolRaw = line && line.stats ? line.stats.tolerance : undefined;
   const lineTol = typeof tolRaw !== 'number' || !Number.isFinite(tolRaw)
     ? 0.9
@@ -155,10 +191,11 @@ export function createFight(species, kg, line) {
     dir: 1,
     over: null,
     perfect: false,
-    // internal
     t: 0,
     overT: 0,
     lineTol,
+    reelSpeed,
+    reelDrag,
     warned: false,
     size: clamp(0.55 + kg / 16, 0.55, 1.95),
     speedN: stat01(fight.speed, 0.5),
@@ -169,10 +206,7 @@ export function createFight(species, kg, line) {
   return state;
 }
 
-// Satu langkah fight. reeling = pemain menahan reel frame ini.
-// Mengembalikan events: perubahan fase, 'snap-warning', dan hasil akhir.
-// Permainan benar: lepas saat run, reel saat turn, hati-hati saat shake.
-// Ikan sedang ~8-15 detik; raksasa jauh lebih lama dan mudah memutus tali.
+// One fight step; returns phase/warning/result events.
 export function fightStep(state, dt, reeling, rng) {
   const events = [];
   if (state.over) return events;
@@ -189,31 +223,28 @@ export function fightStep(state, dt, reeling, rng) {
     events.push(state.phase);
   }
 
-  const vigor = 0.3 + 0.7 * state.stamina; // lelah = lemah
+  const vigor = 0.3 + 0.7 * state.stamina;
   const strength = (0.55 + state.speedN * 0.75) * state.size * vigor;
-  const reelRate = 0.27 / (0.75 + 0.45 * state.size);
-  let target; // target tension fase ini
-  let rate; // seberapa cepat tension mengejar target
+  const reelRate = 0.27 * (state.reelSpeed || 1) / (0.75 + 0.45 * state.size);
+  let target;
+  let rate;
 
   if (state.phase === 'run') {
-    // Ikan lari menjauh. Menahan reel di sini = tali menjerit.
     state.dist += dt * 0.05 * strength * (reeling ? 0.55 : 1);
     state.stamina -= dt * 0.018 * vigor;
     target = reeling ? 0.98 + 0.18 * strength : 0.42 + 0.15 * strength;
     rate = reeling ? 1.6 : 2.2;
   } else if (state.phase === 'turn') {
-    // Ikan berbalik ke jukung: saatnya reel, dist & stamina turun.
     if (reeling) {
       state.dist -= dt * reelRate * (1.15 - 0.45 * state.stamina);
       state.stamina -= dt * 0.14 / ((0.6 + state.staminaN) * Math.sqrt(state.size));
     } else {
       state.dist += dt * 0.008 * strength;
-      state.stamina += dt * 0.012; // napas kembali kalau dibiarkan
+      state.stamina += dt * 0.012;
     }
     target = reeling ? 0.58 + 0.18 * strength : 0.2;
     rate = 2.4;
   } else {
-    // Head-shake: tension berosilasi liar, reel hanya dapat sedikit.
     const osc = Math.sin(state.t * 17) * (0.22 + 0.3 * state.shakeN);
     if (reeling) {
       state.dist -= dt * reelRate * 0.3;
@@ -226,17 +257,20 @@ export function fightStep(state, dt, reeling, rng) {
   }
 
   if (state.stamina <= 0) {
-    // Jinak: reel menariknya pulang dengan cepat, tension rendah.
     state.stamina = 0;
-    if (reeling) state.dist -= dt * 0.24;
+    if (reeling) state.dist -= dt * 0.24 * (state.reelSpeed || 1);
     target = Math.min(target, reeling ? 0.45 : 0.15);
   }
   state.stamina = clamp(state.stamina, 0, 1);
+  const drag = state.reelDrag || 0;
+  if (drag > 0 && target > 0.8) {
+    target = 0.8 + (target - 0.8) * (1 - 0.4 * drag);
+    if (target > state.tension) rate *= 1 - 0.45 * drag;
+  }
   state.tension = clamp(
     state.tension + (target - state.tension) * Math.min(1, dt * rate),
     0, 1.3);
 
-  // Peringatan sebelum tali putus, sekali per lonjakan.
   if (state.tension > 0.92 && !state.warned) {
     state.warned = true;
     events.push('snap-warning');
@@ -244,7 +278,6 @@ export function fightStep(state, dt, reeling, rng) {
     state.warned = false;
   }
 
-  // Tension >1 terlalu lama (melewati toleransi line) = snapped.
   if (state.tension > 1) state.overT += dt;
   else state.overT = Math.max(0, state.overT - dt * 1.6);
 
