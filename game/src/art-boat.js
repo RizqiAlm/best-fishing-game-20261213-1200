@@ -1,5 +1,4 @@
-// art-boat.js — jukung cadik, nelayan caping, joran melengkung (ARUS DAWN).
-// Canvas 2D murni, deterministik, animasi dari t (detik). Palet terang.
+// art-boat.js — outrigger jukung, caping fisher, bent rod.
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const rg = (r, g, b, a) => `rgba(${r|0},${g|0},${b|0},${a})`;
@@ -9,26 +8,26 @@ function P(c, pts) { c.beginPath(); c.moveTo(pts[0][0], pts[0][1]);
 function L(c, x1, y1, x2, y2) { c.beginPath(); c.moveTo(x1, y1); c.lineTo(x2, y2); c.stroke(); }
 function Q(c, x1, y1, cx, cy, x2, y2) { c.beginPath(); c.moveTo(x1, y1);
   c.quadraticCurveTo(cx, cy, x2, y2); c.stroke(); }
-function limb(c, x1, y1, cx, cy, x2, y2, w, col) { // anggota badan berujung bulat
+function limb(c, x1, y1, cx, cy, x2, y2, w, col) {
   c.strokeStyle = col; c.lineWidth = w; c.lineCap = 'round'; Q(c, x1, y1, cx, cy, x2, y2); }
 
 /* Joran melengkung: quadratic, meruncing, cincin guide, gagang + reel. Return ujung. */
 export function drawBentRod(ctx, handX, handY, angle, bend, len) {
   const c = ctx, b = clamp(bend ?? 0, 0, 1);
   const dx = Math.cos(angle), dy = Math.sin(angle);
-  const px = -dy, py = dx; // tegak lurus arah joran (sisi tarikan ikan)
+  const px = -dy, py = dx;
   const tip = { x: handX + dx*len + px*b*len*0.30, y: handY + dy*len + py*b*len*0.30 };
   const ctrl = { x: handX + dx*len*0.52 + px*b*len*0.10,
                  y: handY + dy*len*0.52 + py*b*len*0.10 };
   const at = k => { const u = 1 - k; return {
     x: u*u*handX + 2*u*k*ctrl.x + k*k*tip.x,
     y: u*u*handY + 2*u*k*ctrl.y + k*k*tip.y }; };
-  // gagang gabus di belakang tangan + butt cap
+  // grip
   c.strokeStyle = '#c98d4e'; c.lineWidth = Math.max(5, len*0.022); c.lineCap = 'round';
   L(c, handX - dx*len*0.16, handY - dy*len*0.16, handX + dx*len*0.05, handY + dy*len*0.05);
   c.strokeStyle = '#5d4126'; c.lineWidth = Math.max(6, len*0.026);
   L(c, handX - dx*len*0.17, handY - dy*len*0.17, handX - dx*len*0.145, handY - dy*len*0.145);
-  // badan joran meruncing: segmen sepanjang kurva, indigo → teal
+  // rod blank
   const segs = 22;
   for (let i = 0; i < segs; i++) {
     const a = at(i/segs), bpt = at((i+1)/segs), k = i/segs;
@@ -36,12 +35,12 @@ export function drawBentRod(ctx, handX, handY, angle, bend, len) {
     c.lineWidth = Math.max(1.4, len*0.016*(1-k*0.78)); c.lineCap = 'round';
     L(c, a.x, a.y, bpt.x, bpt.y);
   }
-  c.strokeStyle = rg(255,255,255,0.5); c.lineWidth = Math.max(1, len*0.004); // highlight
+  c.strokeStyle = rg(255,255,255,0.5); c.lineWidth = Math.max(1, len*0.004);
   c.beginPath();
   for (let i = 0; i <= segs; i++) { const p = at(i/segs);
     i ? c.lineTo(p.x, p.y - len*0.004) : c.moveTo(p.x, p.y - len*0.004); }
   c.stroke();
-  for (const k of [0.22, 0.42, 0.60, 0.76, 0.89, 0.985]) { // cincin guide
+  for (const k of [0.22, 0.42, 0.60, 0.76, 0.89, 0.985]) {
     const p = at(k), r = Math.max(2.2, len*0.016*(1-k*0.55));
     c.strokeStyle = '#e8eef2'; c.lineWidth = Math.max(1.2, len*0.005);
     c.beginPath(); c.arc(p.x + px*r*0.7, p.y + py*r*0.7, r, 0, TAU); c.stroke();
@@ -61,7 +60,7 @@ export function drawBentRod(ctx, handX, handY, angle, bend, len) {
 export function drawJukung(ctx, x, y, s, t, opts) {
   const c = ctx, o = opts || {}, lean = clamp(o.lean ?? 0, -1, 1);
   const bob = Math.sin(t*1.6)*4*s, roll = Math.sin(t*1.25)*0.022 + lean*0.055;
-  // riak + refleksi samar di air (tidak ikut miring)
+  // ripples
   for (let i = 0; i < 4; i++) {
     const ph = (t*0.28 + i/4) % 1;
     c.strokeStyle = rg(255,255,255,0.4*(1-ph)); c.lineWidth = 2.2*s; c.beginPath();
@@ -70,7 +69,7 @@ export function drawJukung(ctx, x, y, s, t, opts) {
   c.fillStyle = rg(20,90,110,0.30); E(c, x, y+22*s, 185*s, 20*s);
   c.fillStyle = rg(255,214,150,0.20); E(c, x-30*s, y+30*s, 120*s, 11*s);
   c.save(); c.translate(x, y+bob); c.rotate(roll); c.scale(s, s);
-  const floatBoat = (fy, fw, tone, hi) => { // pelampung cadik bambu runcing
+  const floatBoat = (fy, fw, tone, hi) => {
     const g = c.createLinearGradient(0, fy-11, 0, fy+11);
     g.addColorStop(0, hi); g.addColorStop(0.55, tone); g.addColorStop(1, '#7d5527');
     c.fillStyle = g; c.beginPath();
@@ -81,16 +80,16 @@ export function drawJukung(ctx, x, y, s, t, opts) {
     c.quadraticCurveTo(-fw*0.30, fy+10, -fw/2, fy);
     c.fill();
     c.strokeStyle = rg(93,65,38,0.65); c.lineWidth = 2.4;
-    for (const k of [-0.32,-0.12,0.10,0.30]) L(c, fw*k, fy-9, fw*k+3, fy+9); // ruas bambu
+    for (const k of [-0.32,-0.12,0.10,0.30]) L(c, fw*k, fy-9, fw*k+3, fy+9);
     c.strokeStyle = rg(255,255,255,0.55); c.lineWidth = 2.6; c.lineCap = 'round';
     Q(c, -fw*0.38, fy-7, 0, fy-12, fw*0.38, fy-7);
   };
-  // cadik jauh (belakang lambung) + tiang penghubung
+  // far outrigger
   c.strokeStyle = '#8a5a33'; c.lineWidth = 7; c.lineCap = 'round';
   L(c, -72, -26, -96, -52); L(c, 66, -26, 92, -52);
   floatBoat(-58, 250, '#a8743c', '#d9a55e');
   c.fillStyle = rg(255,255,255,0.4); E(c, 0, -44, 130, 7);
-  // layar lateen segitiga krem aksen koral (di belakang tiang)
+  // lateen sail
   const mastTop = { x: -34, y: -252 };
   if (o.sail !== false) {
     const yardA = { x: -138, y: -96 }, yardB = { x: 96, y: -268 };
@@ -103,7 +102,7 @@ export function drawJukung(ctx, x, y, s, t, opts) {
     c.quadraticCurveTo(96+belly, -168, 74, -78);
     c.quadraticCurveTo(-30, -66, yardA.x, yardA.y);
     c.fill();
-    c.save(); c.clip(); // pita koral + jahitan layar
+    c.save(); c.clip();
     c.fillStyle = '#ff6b4a';
     c.beginPath(); c.moveTo(-150, -128); c.lineTo(110, -252);
     c.lineTo(110, -222); c.lineTo(-150, -98); c.closePath(); c.fill();
