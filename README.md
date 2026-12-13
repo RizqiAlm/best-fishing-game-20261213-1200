@@ -23,24 +23,28 @@ while it runs, and keep out of the red or the line snaps.
 
 ## Content
 
-- **32 species** — from Indian Mackerel to the legendary Reef Shark and
-  Black Marlin, each drawn to its own body profile, pattern and colours
-- **8 spots** — Mangrove Mouth, Coral Garden, Volcanic Drop-off, the open
-  Current Seam, Bagan Lights, River Estuary, and two locked waters
-- **4 times of day** — Dawn, Noon, Dusk, Night change the sky, the species
-  pool and the strength of the current
-- **24 gear** — 6 rods, 6 lures, 6 lines, 6 baits that truly change cast
-  distance, lure depth, tension tolerance and attraction
-- **16 market contracts** — fill orders for coins and unlock hidden water
+- **60 species** — from Indian Mackerel to the legendary Coelacanth,
+  Swordfish and Reef Shark, each drawn to its own body profile, pattern
+  and colours, with **mastery stars** (★–★★★) per species in the log
+- **14 spots** — Mangrove Mouth, Coral Garden, Volcanic Drop-off, the open
+  Current Seam, Bagan Lights, River Estuary, Turtle Cove, Kelp Forest,
+  and six locked waters from Pearl Beds to the Abyss Ledge
+- **4 times of day, 5 weathers, 4 seasons** — Dawn to Night, Glass Dawn to
+  Moon Glow, Barat Monsoon to Arus Dalam change the sky, the species pool,
+  bite rates and the strength of the current; a 3-day forecast in the log
+- **48 gear** — 10 rods, 10 lures, 10 lines, 8 reels, 10 baits that truly
+  change cast distance, lure depth, tension tolerance, reel drag and
+  which fish family comes to the bait
+- **36 market contracts** — fill orders for coins and unlock hidden water
 
-Sell the day's catch at market, keep a log of your best weight per species,
-and chase the giants that only rise on the seam at dawn.
+Sell the day's catch at market, watch the **ledger** grow day by day, and
+chase the giants that only rise on the seam at dawn.
 
 ## How to play
 
 Hold **click / Space** to charge the cast, release to throw. Watch the
 tells and press once on the **TAKE**. Hold to reel while the fish turns;
-release while it runs. Keys **1–8** pick a spot, **T** changes the hour,
+release while it runs. Keys **1–9, 0, Q–R** pick a spot, **T** the hour,
 **L** opens the catch log, **B** the shop, **M** mutes, **P** pauses.
 
 Plain canvas 2D, no libraries, no network. Serve with `node serve.ts` and
