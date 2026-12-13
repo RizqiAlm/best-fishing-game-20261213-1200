@@ -1,7 +1,8 @@
 // ARUS DAWN — Jukung of the Current Seam (Node 22, standard library only).
 // A fishing game in game/: cast into the moving ARUS current seam, read the
-// bite tells, hook on the TAKE, fight on the TENSION meter. 32 species,
-// 8 spots, 4 times of day, 24 gear, 16 contracts. Plain static files a
+// bite tells, hook on the TAKE, fight on the TENSION meter. 60 species,
+// 14 spots, 4 times of day, 48 gear, 36 contracts, weather and seasons,
+// mastery stars and a market ledger. Plain static files a
 // desktop browser loads offline; this program copies game/ and screenshots/
 // to /output and writes /output/dossier.json with the vendored make.fun
 // library. Serve locally with `node serve.ts`, then http://localhost:8080.
