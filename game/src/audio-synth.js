@@ -1,6 +1,4 @@
-// audio-synth.js — bunyi ARUS DAWN murni WebAudio: oscillator + noise,
-// tanpa file suara. Semua aman dipanggil sebelum user gesture; konteks
-// baru dibuat/dilanjutkan di resume(), panggilan lain jadi no-op diam.
+// audio-synth.js — pure WebAudio synth; safe before user gesture.
 
 export function createAudio() {
   let ctx = null;
@@ -17,14 +15,13 @@ export function createAudio() {
     if (!AC) return false;
     ctx = new AC();
     master = ctx.createGain();
-    master.gain.value = muted ? 0 : 0.35; // master rendah, tidak menusuk
+    master.gain.value = muted ? 0 : 0.35;
     master.connect(ctx.destination);
     return true;
   }
 
   const ready = () => ctx && ctx.state === 'running' && !muted;
 
-  // Nada meluncur freqA -> freqB.
   function tone(freqA, freqB, dur, type, vol, delay = 0) {
     if (!ready()) return;
     const t0 = ctx.currentTime + delay;
@@ -40,7 +37,6 @@ export function createAudio() {
     osc.stop(t0 + dur + 0.02);
   }
 
-  // Semburan noise terfilter (cipratan, desis tali).
   function noise(dur, freqA, freqB, vol, delay = 0, type = 'lowpass') {
     if (!ready()) return;
     const t0 = ctx.currentTime + delay;
@@ -61,7 +57,6 @@ export function createAudio() {
     src.start(t0);
   }
 
-  // Ombak ambient: noise loop pelan, volume naik-turun oleh LFO lambat.
   function startAmbient() {
     if (ambientStarted || !ctx) return;
     ambientStarted = true;
@@ -69,7 +64,7 @@ export function createAudio() {
     const buffer = ctx.createBuffer(1, len, ctx.sampleRate);
     const data = buffer.getChannelData(0);
     let last = 0;
-    for (let i = 0; i < len; i++) { // pink-ish: haluskan white noise
+    for (let i = 0; i < len; i++) {
       last = last * 0.96 + (Math.random() * 2 - 1) * 0.04;
       data[i] = last * 3;
     }
@@ -82,7 +77,7 @@ export function createAudio() {
     const gain = ctx.createGain();
     gain.gain.value = 0.05;
     const lfo = ctx.createOscillator();
-    lfo.frequency.value = 0.09; // satu gelombang ~11 detik
+    lfo.frequency.value = 0.09;
     const lfoGain = ctx.createGain();
     lfoGain.gain.value = 0.028;
     lfo.connect(lfoGain).connect(gain.gain);
@@ -92,32 +87,31 @@ export function createAudio() {
   }
 
   return {
-    // Panggil dari gesture pertama (klik/tap/tombol).
     resume() {
       if (!ensure()) return;
       if (ctx.state === 'suspended') ctx.resume();
       startAmbient();
     },
-    splashCast() { // umpan menyentuh air
+    splashCast() {
       noise(0.35, 1100, 280, 0.22);
       tone(520, 180, 0.18, 'sine', 0.1);
     },
-    bitePlip(big) { // nibble kecil, take besar lebih dalam & ganda
+    bitePlip(big) {
       tone(big ? 640 : 920, big ? 300 : 560, big ? 0.22 : 0.12, 'sine', 0.16);
       if (big) tone(480, 220, 0.26, 'sine', 0.14, 0.09);
     },
-    reelClick() { // klik ratchet, di-throttle supaya tidak berdengung
+    reelClick() {
       if (!ready()) return;
       const now = ctx.currentTime;
       if (now - lastClick < 0.045) return;
       lastClick = now;
       noise(0.03, 3200, 2400, 0.07, 0, 'bandpass');
     },
-    catchChime(big) { // arpeggio pentatonik naik; ikan besar lebih meriah
+    catchChime(big) {
       const notes = big ? [523, 659, 784, 1047, 1319] : [523, 659, 784];
       notes.forEach((f, i) => tone(f, f, 0.34, 'triangle', 0.14, i * 0.09));
     },
-    snapTwang() { // tali putus: twang turun + desis
+    snapTwang() {
       tone(340, 55, 0.4, 'sawtooth', 0.12);
       noise(0.18, 2600, 500, 0.12, 0, 'highpass');
     },
