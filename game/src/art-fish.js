@@ -1,6 +1,4 @@
-// art-fish.js — hand-drawn canvas fish for ARUS DAWN: spine-based body,
-// gradient countershading, clipped pattern + scales, rayed fins, glossy eye.
-// Animation is a pure function of t (seconds): no per-frame randomness.
+// art-fish.js — spine-based canvas fish; animation = f(t).
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, k) => a + (b - a) * k;
@@ -18,16 +16,16 @@ function mix(a, b, k, alpha = 1) {
 }
 const dark = (hex, k, a = 1) => mix(hex, '#06222e', k, a);
 const lite = (hex, k, a = 1) => mix(hex, '#ffffff', k, a);
-function ell(c, x, y, rx, ry, rot, style) { // filled ellipse shortcut
+function ell(c, x, y, rx, ry, rot, style) {
   c.fillStyle = style; c.beginPath(); c.ellipse(x, y, rx, ry, rot || 0, 0, TAU); c.fill();
 }
-function poly(c, pts, style, lw) { // stroked polyline shortcut
+function poly(c, pts, style, lw) {
   c.strokeStyle = style; c.lineWidth = lw; c.beginPath();
   pts.forEach(([px, py], i) => (i ? c.lineTo(px, py) : c.moveTo(px, py)));
   c.stroke();
 }
 
-// bodyH: height/length · snout: 0 blunt … 1 pointed · tailFork: 0 round … 1 crescent
+// profiles
 const BASE = {
   torpedo: { bodyH: 0.33, snout: 0.62, tailFork: 0.82, dorsal: 'low', pectoral: 0.16 },
   deep: { bodyH: 0.57, snout: 0.34, tailFork: 0.46, dorsal: 'tall', pectoral: 0.19 },
@@ -39,7 +37,7 @@ const RULES = [
   [/sailfish/, { dorsal: 'sail', bill: 0.24, bodyH: 0.32 }],
   [/marlin|swordfish/, { dorsal: 'tall', bill: 0.3, bodyH: 0.3, snout: 0.95 }],
   [/mahi|dorado/, { forehead: 1, bodyH: 0.42, snout: 0.3, dorsal: 'tall', tailFork: 0.9 }],
-  // Cover star: deep silver slab, steep brow, blunt snout, armoured scutes.
+  // trevally
   [/trevally|ulua/, { bodyH: 0.47, snout: 0.22, forehead: 0.75, tailFork: 0.88, dorsal: 'low', pectoral: 0.2, scutes: 1, mouth: 0.72, eye: 0.92 }],
   [/barracuda/, { bodyH: 0.21, snout: 1, jaw: 1, tailFork: 0.7, mouth: 0.9 }],
   [/parrot/, { beak: 1, bodyH: 0.5, snout: 0.18, mouth: 0.35 }],
@@ -82,7 +80,7 @@ export function drawFishSpecies(ctx, species, x, y, len, dir, t, opts = {}) {
   const body = species.body || '#5f9db8', belly = species.belly || '#eef7f4';
   const fin = species.fin || body, pat = species.patternColor || dark(body, 0.45);
   const SH = 'rgba(5,38,54,0.42)';
-  // Spine: arched by the leap, rippled by swimming (tail moves most).
+  // spine
   const sy = (s) => leap * L * 0.2 * (4 * (s - 0.5) ** 2 - 0.34)
     + Math.sin(t * 6.2 - s * 4.4) * L * 0.02 * (1.05 - s) * (1 - leap * 0.5);
   const sx = (s) => (s - 0.5) * L - (p.bill ? L * 0.05 : 0);
@@ -101,7 +99,7 @@ export function drawFishSpecies(ctx, species, x, y, len, dir, t, opts = {}) {
   ctx.globalAlpha = clamp(opts.alpha == null ? 1 : opts.alpha, 0, 1);
   ctx.lineJoin = 'round'; ctx.lineCap = 'round';
 
-  // Rayed fin: base point fanning out to edge points.
+  // rayed fin
   function drawFin(base, edge, fillA = 0.8, rayA = 0.4) {
     ctx.beginPath(); ctx.moveTo(base[0], base[1]);
     for (const e of edge) ctx.lineTo(e[0], e[1]);
@@ -115,6 +113,7 @@ export function drawFishSpecies(ctx, species, x, y, len, dir, t, opts = {}) {
     ctx.fill();
     if (shadow) return;
     ctx.strokeStyle = dark(fin, 0.3, 0.55); ctx.lineWidth = Math.max(1, L * 0.004); ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,205,90,0.5)'; ctx.lineWidth = Math.max(0.8, L * 0.0022); ctx.stroke();
     ctx.strokeStyle = dark(fin, 0.35, rayA); ctx.lineWidth = Math.max(0.7, L * 0.0022);
     for (const e of edge) {
       ctx.beginPath(); ctx.moveTo(base[0], base[1]);
@@ -138,12 +137,12 @@ export function drawFishSpecies(ctx, species, x, y, len, dir, t, opts = {}) {
       edge.push([-tailLen * 1.5 * k, Math.sin(k * 5 - t * 6.2) * H * 0.34 * (1 - k * 0.55)]); }
     drawFin([L * 0.02, 0], edge, 0.7);
   } else {
-    const up = p.shark ? 1.45 : 1, down = p.shark ? 0.62 : 1; // heterocercal shark tail
+    const up = p.shark ? 1.45 : 1, down = p.shark ? 0.62 : 1;
     const spread = H * (0.34 + p.tailFork * 0.42), notch = -tailLen * (1 - p.tailFork * 0.62);
     const edge = [[-tailLen * 0.35, -spread * 0.42 * up], [-tailLen * (p.shark ? 1.25 : 1), -spread * up],
       [notch, -spread * 0.1], [notch * 0.96, spread * 0.08],
       [-tailLen, spread * down], [-tailLen * 0.35, spread * 0.42 * down]];
-    if (p.tailFork < 0.25) edge.splice(2, 2, [-tailLen * 1.02, 0]); // rounded fan
+    if (p.tailFork < 0.25) edge.splice(2, 2, [-tailLen * 1.02, 0]);
     drawFin([L * 0.03, 0], edge, 0.88, 0.34);
   }
   ctx.restore();
@@ -167,7 +166,7 @@ export function drawFishSpecies(ctx, species, x, y, len, dir, t, opts = {}) {
     }
     drawFin(tp(s0 + 0.04), edge, 0.85);
   }
-  if (prof !== 'eel' && !p.whip) { // anal + pelvic fins
+  if (prof !== 'eel' && !p.whip) {
     const [ax, ay] = bp(0.3), [vx, vy] = bp(0.66);
     drawFin([ax + L * 0.05, ay - H * 0.04],
       [[ax - L * 0.02, ay + H * 0.34], [ax - L * 0.11, ay + H * 0.3], [ax - L * 0.13, ay + H * 0.05]], 0.82);
@@ -185,7 +184,7 @@ export function drawFishSpecies(ctx, species, x, y, len, dir, t, opts = {}) {
   grad.addColorStop(1, belly);
   ctx.fillStyle = grad; ctx.fill(path);
 
-  // Clipped paint: pattern, scales, shading.
+  // pattern + scales
   ctx.save(); ctx.clip(path);
   const kind = species.pattern || 'plain';
   if (kind === 'stripes' || kind === 'bands') {
@@ -210,17 +209,17 @@ export function drawFishSpecies(ctx, species, x, y, len, dir, t, opts = {}) {
       if (!mottled) {
         const r = L * (0.008 + hash(i * 17) * 0.016) * (yy < -0.2 ? 1.15 : 0.8);
         ctx.ellipse(cx, cy, r * 1.25, r, 0.3, 0, TAU);
-      } else for (let k = 0; k < 7; k++) { // irregular blotch
+      } else for (let k = 0; k < 7; k++) {
         const a = (k / 7) * TAU, rr = L * (0.03 + hash(i * 19) * 0.05) * (0.65 + hash(i * 31 + k) * 0.6);
         const px = cx + Math.cos(a) * rr * 1.5, py = cy + Math.sin(a) * rr;
         k ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
       }
       ctx.closePath(); ctx.fill();
     }
-  } else for (let i = 0; i < 4; i++) // plain: iridescent sheen
+  } else for (let i = 0; i < 4; i++)
     ell(ctx, sx(0.2 + i * 0.2), sy(0.5) - H * 0.1, L * 0.055, H * 0.55, 0.35,
       `rgba(190,240,255,${0.1 + 0.05 * Math.sin(t * 2 + i * 1.7)})`);
-  if (L > 80) { // scale arcs — the detail that sells a big fish up close
+  if (L > 80) {
     const sc = L * 0.045;
     ctx.strokeStyle = 'rgba(255,255,255,0.13)'; ctx.lineWidth = Math.max(0.8, L * 0.0024);
     for (let row = -6; row <= 6; row++) for (let col = 0; col < 16; col++) {
@@ -230,13 +229,19 @@ export function drawFishSpecies(ctx, species, x, y, len, dir, t, opts = {}) {
       ctx.arc(sx(s) + (row % 2 ? sc * 0.5 : 0), cy, sc * 0.62, -0.4, Math.PI * 0.75);
       ctx.stroke();
     }
+    for (let i = 0; i < 22; i++) {
+      const s = .1+hash(i*41+3)*.78, tw = Math.pow(Math.abs(Math.sin(t*2.6+i*2.13)), 6);
+      if (tw < .3) continue;
+      ell(ctx, sx(s), sy(s)-half(s,true)*(.25+hash(i*43)*.6),
+        L*.012*tw+1.5, L*.005*tw+.8, -.3, `rgba(255,226,140,${tw*.9})`);
+    }
   }
   const shade = ctx.createLinearGradient(0, -H * 0.6, 0, H * 0.15);
   shade.addColorStop(0, dark(body, 0.55, 0.5)); shade.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.fillStyle = shade; ctx.fillRect(-L * 0.55, -H, L * 1.1, H * 1.2);
-  ctx.restore(); // unclip
+  ctx.restore();
 
-  // Lateral line + armoured scutes (trevally / tuna).
+  // scutes
   poly(ctx, Array.from({ length: 25 }, (_, i) => {
     const s = lerp(0.04, 0.82, i / 24);
     return [sx(s), sy(s) - half(s, true) * 0.08];
@@ -256,7 +261,7 @@ export function drawFishSpecies(ctx, species, x, y, len, dir, t, opts = {}) {
   ctx.moveTo(sx(0.79), sy(0.76) - half(0.76, true) * 0.88);
   ctx.quadraticCurveTo(sx(0.715), sy(0.76), sx(0.78), sy(0.76) + half(0.76, false) * 0.9);
   ctx.stroke();
-  // Pectoral fin, flapping in front of the flank.
+  // pectoral
   const flap = Math.sin(t * 6.2 + 1.4) * 0.22;
   const pecBase = [sx(0.72), sy(0.72) + H * 0.1], pecEdge = [];
   for (let i = 0; i <= 5; i++) {
@@ -266,7 +271,7 @@ export function drawFishSpecies(ctx, species, x, y, len, dir, t, opts = {}) {
   }
   drawFin(pecBase, pecEdge, 0.8, 0.45);
 
-  // Bill, mouth, beak, teeth.
+  // mouth
   const noseX = sx(1), noseY = sy(1) - H * 0.02;
   if (p.bill) {
     ctx.fillStyle = dark(body, 0.35, 0.95);
@@ -302,10 +307,10 @@ export function drawFishSpecies(ctx, species, x, y, len, dir, t, opts = {}) {
     ctx.beginPath(); ctx.moveTo(mouthX, mouthY - H * 0.02);
     ctx.quadraticCurveTo(mouthX - back * 0.55, mouthY + H * (0.05 + p.jaw * 0.05), mouthX - back, mouthY - H * 0.015);
     ctx.stroke();
-    if (p.jaw > 0.7) teethRow(mouthX - L * 0.14, mouthY + H * 0.045, L * 0.13, -H * 0.1, 5); // fangs
+    if (p.jaw > 0.7) teethRow(mouthX - L * 0.14, mouthY + H * 0.045, L * 0.13, -H * 0.1, 5);
   }
 
-  // Eye: socket, iris ring, pupil, highlights. Plus nostril.
+  // eye
   const eyeS = p.snout > 0.8 ? 0.8 : 0.845;
   const eyeX = sx(eyeS), eyeY = sy(eyeS) - half(eyeS, true) * 0.42;
   const eyeR = Math.max(2.2, L * 0.027 * p.eye);
@@ -314,18 +319,23 @@ export function drawFishSpecies(ctx, species, x, y, len, dir, t, opts = {}) {
   iris.addColorStop(0, lite(pat, 0.55)); iris.addColorStop(0.55, pat); iris.addColorStop(1, dark(pat, 0.45));
   ell(ctx, eyeX, eyeY, eyeR * 1.22, eyeR * 1.22, 0, iris);
   ell(ctx, eyeX + eyeR * 0.12, eyeY, eyeR * 0.72, eyeR * 0.72, 0, '#0a1620');
-  ell(ctx, eyeX - eyeR * 0.28, eyeY - eyeR * 0.34, eyeR * 0.3, eyeR * 0.3, 0, 'rgba(255,255,255,0.95)');
+  ctx.strokeStyle = 'rgba(255,205,90,0.85)'; ctx.lineWidth = Math.max(1, eyeR * 0.16);
+  ctx.beginPath(); ctx.arc(eyeX, eyeY, eyeR * 1.22, 0, TAU); ctx.stroke();
+  ell(ctx, eyeX - eyeR * 0.28, eyeY - eyeR * 0.34, eyeR * 0.34, eyeR * 0.34, 0, 'rgba(255,255,255,0.98)');
+  ell(ctx, eyeX + eyeR * 0.38, eyeY + eyeR * 0.42, eyeR * 0.17, eyeR * 0.17, 0, 'rgba(255,240,200,0.9)');
   ell(ctx, sx(0.93), sy(0.93) - half(0.93, true) * 0.45, Math.max(1, L * 0.005), Math.max(1, L * 0.005), 0, dark(body, 0.5, 0.8));
 
-  // Rim light along the back + crisp silhouette edge.
-  poly(ctx, Array.from({ length: 25 }, (_, i) => {
+  // rim light
+  const rimPts = Array.from({ length: 25 }, (_, i) => {
     const [px, py] = tp(lerp(0.06, 0.97, i / 24));
     return [px, py + L * 0.004];
-  }), 'rgba(255,255,255,0.85)', Math.max(1.4, L * 0.009));
+  });
+  poly(ctx, rimPts, 'rgba(255,196,70,0.75)', Math.max(2.4, L * 0.02));
+  poly(ctx, rimPts, 'rgba(255,252,235,0.95)', Math.max(1.4, L * 0.009));
   ctx.strokeStyle = dark(body, 0.5, 0.35); ctx.lineWidth = Math.max(1, L * 0.0035);
   ctx.stroke(path);
 
-  // Lure + short line in the mouth.
+  // lure
   if (opts.hookAt) {
     const lx = mouthX + L * 0.015, ly = mouthY + H * 0.04;
     ctx.strokeStyle = 'rgba(240,250,255,0.85)'; ctx.lineWidth = Math.max(1, L * 0.0035);
@@ -345,7 +355,7 @@ export function drawFishSpecies(ctx, species, x, y, len, dir, t, opts = {}) {
     ctx.restore();
   }
 
-  // Water streaming off a leaping fish.
+  // streaming water
   if (leap > 0.5) {
     const strength = (leap - 0.5) * 2;
     for (let i = 0; i < 42; i++) {
@@ -360,28 +370,33 @@ export function drawFishSpecies(ctx, species, x, y, len, dir, t, opts = {}) {
   ctx.restore();
 }
 
-// Splash: expanding foam rings, churning foam, parabolic droplets.
+// splash
 export function drawSplash(ctx, x, y, s, t, n = 26) {
   ctx.save(); ctx.translate(x, y); ctx.lineCap = 'round';
-  for (let i = 0; i < 3; i++) {
-    const phase = (t * 0.85 + i / 3) % 1, rx = s * (0.35 + phase * 1.5);
-    ctx.strokeStyle = `rgba(240,253,255,${0.75 * (1 - phase)})`;
-    ctx.lineWidth = Math.max(1, s * 0.07 * (1 - phase * 0.6));
+  for (let i = 0; i < 4; i++) {
+    const phase = (t * 0.8 + i / 4) % 1, rx = s * (0.4 + phase * 2.1);
+    ctx.strokeStyle = `rgba(240,253,255,${0.8 * (1 - phase)})`;
+    ctx.lineWidth = Math.max(1, s * 0.09 * (1 - phase * 0.6));
     ctx.beginPath(); ctx.ellipse(0, 0, rx, rx * 0.26, 0, 0, TAU); ctx.stroke();
   }
-  for (let i = 0; i < 14; i++) { // churning foam
-    const a = hash(i * 7 + 3) * TAU, dist = hash(i * 11 + 5) * s * 0.75;
-    const r = s * (0.09 + hash(i * 13) * 0.14);
+  for (let i = 0; i < 9; i++) {
+    const k = i/8-.5, rise = s*(.85-Math.abs(k)*.9)*(.8+.25*Math.sin(t*9+i*1.7));
+    ell(ctx, k*s*1.5, -rise*.55, s*.13, rise*.62, k*.7, 'rgba(248,254,255,.88)');
+    ell(ctx, k*s*1.72, -rise*1.12, s*.07, s*.1, k*.7, 'rgba(255,255,255,.95)');
+  }
+  for (let i = 0; i < 20; i++) {
+    const a = hash(i * 7 + 3) * TAU, dist = hash(i * 11 + 5) * s * 1.0;
+    const r = s * (0.11 + hash(i * 13) * 0.17);
     ell(ctx, Math.cos(a) * dist, Math.sin(a) * dist * 0.26 + Math.sin(t * 7 + i * 1.9) * s * 0.045,
       r, r * 0.55, 0, `rgba(248,254,255,${0.55 + hash(i * 17) * 0.4})`);
   }
   for (let i = 0, count = Math.max(0, Math.floor(n)); i < count; i++) {
     const phase = (t * (0.8 + hash(i * 3) * 0.55) + hash(i * 19 + 1)) % 1;
-    const ang = -Math.PI / 2 + (hash(i * 23 + 2) - 0.5) * 1.9;
-    const speed = s * (1.5 + hash(i * 29) * 1.7);
+    const ang = -Math.PI / 2 + (hash(i * 23 + 2) - 0.5) * 2.1;
+    const speed = s * (2.0 + hash(i * 29) * 2.2);
     const px = Math.cos(ang) * speed * phase;
-    const py = Math.sin(ang) * speed * phase + s * 2.6 * phase * phase;
-    if (py > s * 0.12 && phase > 0.55) continue; // already back in the water
+    const py = Math.sin(ang) * speed * phase + s * 3.4 * phase * phase;
+    if (py > s * 0.12 && phase > 0.55) continue;
     const r = s * (0.035 + hash(i * 31) * 0.05) * (1 - phase * 0.4);
     ell(ctx, px, py, r * 0.75, r * 1.35, ang + Math.PI / 2, `rgba(232,250,255,${0.92 * (1 - phase * 0.45)})`);
     ell(ctx, px - r * 0.25, py - r * 0.4, r * 0.32, r * 0.32, 0, 'rgba(255,255,255,0.9)');
