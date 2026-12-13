@@ -1,19 +1,20 @@
-// ARUS DAWN — Jukung of the Current Seam.
-// Cast into the moving ARUS seam, read the bite tells, hook on the TAKE,
-// then fight on the TENSION meter. Screens: title, spot map, fishing,
-// catch log + gear shop. Shot modes (?shot=cover|spots|log|title) stage
-// deterministic scenes rendered by this same code for screenshots.
+// ARUS DAWN — Jukung of the Current Seam. 60 species, 14 spots, 48 gear,
+// 36 contracts, weather + seasons, mastery, ledger. Seam ×2, TENSION fight.
 import { SPECIES_TABLE, speciesById } from './data-species.js';
 import { SPOT_TABLE, TIME_TABLE, spotById, timeById, TIME_ORDER } from './data-spots.js';
 import { GEAR_SHELF, CONTRACT_BOARD, gearById, STARTER_GEAR } from './data-gear.js';
-import { drawSky, drawVolcano, drawWater, drawCurrentSeam, drawSpotFeature } from './art-sea.js';
+import { drawSky, drawVolcano, drawWater, drawCurrentSeam, drawSpotFeature, drawWeatherFx } from './art-sea.js';
 import { drawJukung, drawFisherman } from './art-boat.js';
 import { drawFishSpecies, drawSplash } from './art-fish.js';
 import {
   mulberry32, castDistance, seamBonus, pickSpecies, rollWeight,
   tellSchedule, createFight, fightStep, hookWindow,
+  weatherForDay, seasonForDay, forecastFor,
 } from './cast-fight.js';
-import { createDay, addCatch, dayValue, sellAll, contractCheck, daySummary } from './day-log.js';
+import {
+  createDay, addCatch, dayValue, sellAll, contractCheck, daySummary,
+  masteryFor, ledgerRows, recordContractDone,
+} from './day-log.js';
 import { createAudio } from './audio-synth.js';
 import {
   INK, CREAM, CORAL, GOLD, TEAL, panel, chip, label, bigTitle,
@@ -45,13 +46,14 @@ const G = {
   banner: null, msg: null, msgT: 0, card: null, cardT: 0,
   logTab: 'log', buttons: [], audio: null, reelHeld: false,
   shadowA: 0, splashAt: null,
+  weather: weatherForDay(1), season: seasonForDay(1),
 };
 const spot = () => spotById(G.spotId);
 const time = () => timeById(TIME_ORDER[G.timeIdx]);
 const gearOf = kind => gearById(G.gear[kind]);
 
 function placeSeam() {
-  const strength = Math.min(1, spot().arus * time().arusMul);
+  const strength = Math.min(1, spot().arus * time().arusMul * G.weather.arusMul);
   G.seam = {
     x: 660 + G.rng() * 400,
     width: 96 + strength * 76,
@@ -61,7 +63,7 @@ function placeSeam() {
 function say(text, fill) { G.msg = { text, fill }; G.msgT = 3.2; }
 function sound(fn) { if (G.audio) { G.audio.resume(); fn(G.audio); } }
 
-// ---------- fishing flow ----------
+// flow
 function startCharge() {
   if (G.phase !== 'ready') return;
   G.charging = true; G.power = 0; G.powerDir = 1;
@@ -87,7 +89,8 @@ function lureLands() {
   const bonus = seamBonus(L.landX, G.seam);
   L.onSeam = bonus.onSeam;
   G.splashAt = { x: L.landX, y: L.landY, t: 0 };
-  const species = pickSpecies(G.rng, G.spotId, TIME_ORDER[G.timeIdx], L.onSeam, gearOf('bait'));
+  const species = pickSpecies(G.rng, G.spotId, TIME_ORDER[G.timeIdx], L.onSeam, gearOf('bait'),
+    { weather: G.weather, season: G.season });
   if (!species) {
     say('No fish here at this hour — try another time (T)');
     endCast(false);
@@ -105,7 +108,7 @@ function tryHook() {
   const since = G.tell.t - G.tell.takeAt;
   if (G.tell.takeAt >= 0 && since <= win.window) {
     const perfect = since <= win.perfectWindow;
-    G.fight = createFight(G.hooked.species, G.hooked.kg, gearOf('line'));
+    G.fight = createFight(G.hooked.species, G.hooked.kg, gearOf('line'), gearOf('reel'));
     G.fight.perfect = perfect;
     G.phase = 'fight';
     G.banner = {
@@ -123,12 +126,13 @@ function tryHook() {
 function landFish() {
   const { species, kg } = G.hooked;
   const entry = addCatch(G.day, species, kg);
-  G.card = { species, kg, value: entry.value, record: entry.record };
+  G.card = { species, kg, value: entry.value, record: entry.record, stars: entry.stars };
   G.cardT = 4.5;
   G.phase = 'landed';
   sound(a => a.catchChime(kg >= 8));
   for (const c of contractCheck(G.day, G.contractsDone)) {
     G.contractsDone.add(c.id);
+    recordContractDone(G.day);
     G.coins += c.reward;
     if (c.unlockSpot) {
       G.unlocked.add(c.unlockSpot);
@@ -151,13 +155,15 @@ function advanceTime() {
     G.timeIdx = 0;
     const s = daySummary(G.day);
     const keepBest = G.day.bestBySpecies;
-    G.day = createDay(G.day.day + 1);
+    G.day = createDay(G.day.day + 1, G.day);
     G.day.bestBySpecies = keepBest;
-    say(`Day ${G.day.day - 1} done: ${s.caught} fish, ${s.totalKg.toFixed(1)} kg. Sell at the market (B)!`, TEAL);
+    G.weather = weatherForDay(G.day.day);
+    G.season = seasonForDay(G.day.day);
+    say(`Day ${G.day.day - 1} done: ${s.caught} fish. Today: ${G.weather.name} · ${G.season.name}`, TEAL);
   }
 }
 
-// ---------- update ----------
+// update
 function update(dt) {
   G.t += dt;
   if (G.msgT > 0) G.msgT -= dt;
@@ -204,7 +210,7 @@ function update(dt) {
   }
 }
 
-// ---------- scene ----------
+// scene
 function drawScene(t) {
   const sp = spot(), tm = time();
   drawSky(ctx, W, H, sp, tm, t);
@@ -213,6 +219,7 @@ function drawScene(t) {
   drawWater(ctx, W, H, sp, tm, t, HORIZON);
   drawSpotFeature(ctx, sp, W, HORIZON, t, tm);
   drawCurrentSeam(ctx, G.seam, W, HORIZON, t);
+  drawWeatherFx(ctx, W, H, G.weather, t);
   if (G.seam.strength > 0.25) {
     chip(ctx, G.seam.x - 52, HORIZON + 14, 'ARUS ×2', TEAL, '#fff', 15);
   }
@@ -233,7 +240,6 @@ function drawBoatAndLine(t) {
   drawJukung(ctx, BOAT.x, BOAT.y, 1, t, { lean: G.phase === 'fight' ? 0.25 : 0.05, sail: true });
   const fm = drawFisherman(ctx, BOAT.x + 26, BOAT.y - 58, 1, rodPose(), t);
   const tip = fm && fm.rodTip ? fm.rodTip : { x: BOAT.x + 230, y: BOAT.y - 240 };
-  // line to lure or fish
   let target = null;
   if (G.lure && (G.phase === 'casting' || G.phase === 'waiting')) target = { x: G.lure.x, y: G.lure.y };
   if (G.phase === 'fight' && G.fight) target = fishPos().mouth;
@@ -258,11 +264,11 @@ function fishPos() {
   const x = BOAT.x + 300 + dist * 560;
   const leap = f && (f.phase === 'shake' || dist < 0.35) ? 0.85 : 0.25;
   const y = HORIZON + 134 - leap * 116 + Math.sin(G.t * 3.1) * 8;
-  const len = 190 + Math.min(272, (G.hooked ? G.hooked.kg : 4) * 14.5);
+  const len = 200 + Math.min(330, (G.hooked ? G.hooked.kg : 4) * 15);
   return { x, y, len, leap, mouth: { x: x - len * 0.46, y: y - 6 } };
 }
 
-// ---------- screens ----------
+// screens
 function button(x, y, w, h, text, fn, fill = CORAL) {
   G.buttons.push({ x, y, w, h, fn });
   ctx.beginPath();
@@ -286,7 +292,6 @@ function footer(hint) { drawFooter(ctx, W, H, STATS, hint); }
 
 function drawFishScreen(t) {
   drawScene(t);
-  // waiting: shadow fish circling the lure + tell rings
   if (G.phase === 'waiting' && G.lure && G.hooked) {
     const L = G.lure, T = G.tell;
     const orbit = Math.sin(T.t * 1.7) * 54;
@@ -304,7 +309,6 @@ function drawFishScreen(t) {
       ctx.stroke();
       if (take) bigTitle(ctx, '!', L.landX, L.landY - 58, 54, GOLD, INK);
     }
-    // lure bobbing
     ctx.beginPath();
     ctx.arc(L.landX, L.landY + Math.sin(t * 3) * 3, 7, 0, Math.PI * 2);
     ctx.fillStyle = CORAL; ctx.fill();
@@ -323,7 +327,6 @@ function drawFishScreen(t) {
     drawFishSpecies(ctx, G.hooked.species, p.x, p.y, p.len, -1, t,
       { leap: p.leap, mouthOpen: false, hookAt: true });
     if (G.hooked.onSeam) chip(ctx, 452, 200, 'ON THE SEAM ×2', TEAL, '#fff', 17);
-    // run-direction arrow + stamina
     const f = G.fight;
     const arrow = f.phase === 'run' ? 'RUNNING ▶ ease off!' : f.phase === 'shake' ? 'HEAD-SHAKE!' : '◀ TURNING — REEL!';
     chip(ctx, p.x - 118, 188, arrow, f.phase === 'turn' ? TEAL : CORAL, '#fff', 17);
@@ -340,10 +343,11 @@ function drawFishScreen(t) {
     panel(ctx, W / 2 - 250, 108, 500, 118, 18);
     label(ctx, c.record ? '★ NEW RECORD ★' : 'CAUGHT!', W / 2, 136, 20, CORAL, 'center', 900);
     label(ctx, `${c.species.name} — ${c.kg.toFixed(1)} kg`, W / 2, 168, 30, INK, 'center', 900);
-    label(ctx, `worth ${c.value}◉ at market · ${c.species.blurb}`, W / 2, 200, 15, TEAL, 'center', 700);
+    label(ctx, `worth ${c.value}◉ · mastery ${'★'.repeat(c.stars || 1)}${'☆'.repeat(3 - (c.stars || 1))} · ${c.species.blurb}`, W / 2, 200, 15, TEAL, 'center', 700);
   }
   drawBoatAndLine(t);
   topBand();
+  chip(ctx, 24, 104, `${G.weather.icon} ${G.weather.name} · ${G.season.name}`, INK, CREAM, 15);
   if (G.phase === 'fight' && G.fight) {
     drawTensionMeter(ctx, W - 94, 248, 296, G.fight.tension);
   }
@@ -360,13 +364,15 @@ function drawFishScreen(t) {
   } else if (G.msg && G.msgT > 0) {
     drawMessage(ctx, W, G.msg.text, G.msg.fill || INK);
   }
-  footer('Hold cast · Space hook/reel · 1-8 spot · T time · L log · B shop · M mute');
+  footer('Hold cast · Space hook/reel · 1-9,0,Q-W-E-R spot · T time · L log · B shop · M mute');
 }
 
 const SPOT_POS = [
-  [215, 300], [430, 215], [660, 300], [900, 205],
-  [1085, 330], [760, 470], [480, 500], [235, 520],
+  [150, 235], [390, 205], [630, 235], [870, 205], [1110, 235],
+  [150, 420], [390, 390], [630, 420], [870, 390], [1110, 420],
+  [270, 585], [510, 555], [750, 585], [990, 555],
 ];
+const SPOT_KEYS = '1234567890qwer';
 function drawSpotsScreen(t) {
   const sp = spot(), tm = time();
   drawSky(ctx, W, H, sp, tm, t);
@@ -386,51 +392,50 @@ function drawSpotsScreen(t) {
     const [x, y] = SPOT_POS[i];
     const locked = !G.unlocked.has(s.id);
     const sel = s.id === G.spotId;
-    // island
     ctx.beginPath();
-    ctx.ellipse(x, y + 34, 96, 26, 0, 0, Math.PI * 2);
+    ctx.ellipse(x, y + 26, 78, 20, 0, 0, Math.PI * 2);
     ctx.fillStyle = '#f4e3b2'; ctx.fill();
     ctx.beginPath();
-    ctx.ellipse(x, y + 18, 72, 34, 0, Math.PI, 0);
+    ctx.ellipse(x, y + 14, 58, 27, 0, Math.PI, 0);
     ctx.fillStyle = locked ? '#8aa5a0' : '#3fa66a'; ctx.fill();
     ctx.beginPath();
-    ctx.ellipse(x - 18, y - 8, 34, 22, 0, Math.PI, 0);
+    ctx.ellipse(x - 14, y - 6, 27, 17, 0, Math.PI, 0);
     ctx.fillStyle = locked ? '#7d9892' : '#2f8f57'; ctx.fill();
-    if (!locked) { // palm on the island
-      ctx.strokeStyle = '#7a4a21'; ctx.lineWidth = 5; ctx.lineCap = 'round';
-      ctx.beginPath(); ctx.moveTo(x + 26, y + 16);
-      ctx.quadraticCurveTo(x + 30, y - 14, x + 42, y - 30); ctx.stroke();
-      ctx.strokeStyle = '#2f8f57'; ctx.lineWidth = 4;
+    if (!locked) {
+      ctx.strokeStyle = '#7a4a21'; ctx.lineWidth = 4; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(x + 20, y + 12);
+      ctx.quadraticCurveTo(x + 24, y - 10, x + 34, y - 24); ctx.stroke();
+      ctx.strokeStyle = '#2f8f57'; ctx.lineWidth = 3.5;
       for (let fr = 0; fr < 5; fr++) {
         const a = -2.6 + fr * 0.55;
-        ctx.beginPath(); ctx.moveTo(x + 42, y - 30);
-        ctx.quadraticCurveTo(x + 42 + Math.cos(a) * 22, y - 30 + Math.sin(a) * 16 - 6,
-          x + 42 + Math.cos(a) * 36, y - 30 + Math.sin(a) * 22 + 8);
+        ctx.beginPath(); ctx.moveTo(x + 34, y - 24);
+        ctx.quadraticCurveTo(x + 34 + Math.cos(a) * 18, y - 24 + Math.sin(a) * 13 - 5,
+          x + 34 + Math.cos(a) * 29, y - 24 + Math.sin(a) * 18 + 6);
         ctx.stroke();
       }
     }
     if (sel) {
       ctx.beginPath();
-      ctx.ellipse(x, y + 22, 112, 52, 0, 0, Math.PI * 2);
+      ctx.ellipse(x, y + 16, 92, 42, 0, 0, Math.PI * 2);
       ctx.strokeStyle = GOLD; ctx.lineWidth = 5; ctx.stroke();
     }
-    panel(ctx, x - 104, y + 52, 208, 86, 12, locked ? 'rgba(230,230,220,0.92)' : 'rgba(255,246,227,0.95)');
-    label(ctx, `${i + 1}. ${s.name}`, x, y + 72, 17, locked ? '#5a6b66' : INK, 'center', 900);
+    panel(ctx, x - 104, y + 40, 208, 76, 12, locked ? 'rgba(230,230,220,0.92)' : 'rgba(255,246,227,0.95)');
+    label(ctx, `${SPOT_KEYS[i].toUpperCase()}. ${s.name}`, x, y + 58, 16, locked ? '#5a6b66' : INK, 'center', 900);
     const blurb = s.blurb.length > 30 ? s.blurb.slice(0, 29) + '…' : s.blurb;
-    label(ctx, locked ? '🔒 finish its contract' : `${s.depthM} m · ${blurb}`, x, y + 94, 11.5, TEAL, 'center', 700);
-    label(ctx, 'ARUS', x - 62, y + 118, 12, INK, 'left', 900);
+    label(ctx, locked ? '🔒 finish its contract' : `${s.depthM} m · ${blurb}`, x, y + 78, 11, TEAL, 'center', 700);
+    label(ctx, 'ARUS', x - 62, y + 100, 12, INK, 'left', 900);
     for (let b = 0; b < 5; b++) {
       ctx.fillStyle = b < Math.round(s.arus * 5) ? TEAL : 'rgba(23,58,77,0.18)';
-      ctx.fillRect(x - 22 + b * 17, y + 111, 13, 13);
+      ctx.fillRect(x - 22 + b * 17, y + 93, 13, 13);
     }
-    if (!locked) G.buttons.push({ x: x - 104, y: y - 40, w: 208, h: 178, fn: () => { G.spotId = s.id; G.screen = 'fish'; placeSeam(); } });
+    if (!locked) G.buttons.push({ x: x - 104, y: y - 34, w: 208, h: 150, fn: () => { G.spotId = s.id; G.screen = 'fish'; placeSeam(); } });
   });
   panel(ctx, W - 330, 16, 316, 116, 14, 'rgba(255,246,227,0.92)');
   label(ctx, 'TIME OF DAY (T)', W - 172, 34, 14, INK, 'center', 900);
   drawTimeDial(ctx, W - 172, 108, 52, G.timeIdx, TIME_TABLE.map(x => x.name));
   button(36, H - 108, 210, 48, '🎣 Fish here', () => { G.screen = 'fish'; placeSeam(); });
   button(262, H - 108, 210, 48, '📖 Log & Shop', () => { G.screen = 'log'; }, TEAL);
-  footer('Click a spot or press 1-8 · T changes the hour · stronger ARUS = bigger fish on the seam');
+  footer('Click a spot or press 1-9,0,Q-W-E-R · T hour · stronger ARUS = bigger fish on the seam');
 }
 
 function drawLogScreen(t) {
@@ -443,26 +448,34 @@ function drawLogScreen(t) {
   const s = daySummary(G.day);
   if (G.logTab === 'log') {
     panel(ctx, 36, 146, 796, 540, 18);
-    label(ctx, `${SPECIES_TABLE.length} species of the lagoon — best weight each`, 434, 172, 19, INK, 'center', 900);
+    label(ctx, `${SPECIES_TABLE.length} species — mastery ★ per fish, best weight each`, 434, 170, 19, INK, 'center', 900);
     SPECIES_TABLE.forEach((sp, i) => {
-      const col = i % 8, row = Math.floor(i / 8);
-      const x = 86 + col * 98, y = 228 + row * 112;
-      const best = G.day.bestBySpecies && G.day.bestBySpecies[sp.id];
+      const col = i % 10, row = Math.floor(i / 10);
+      const x = 76 + col * 79, y = 222 + row * 86;
+      const m = masteryFor(G.day, sp.id);
       ctx.beginPath();
-      ctx.roundRect(x - 44, y - 40, 88, 96, 10);
-      ctx.fillStyle = best ? 'rgba(46,196,182,0.16)' : 'rgba(23,58,77,0.07)';
+      ctx.roundRect(x - 37, y - 36, 74, 80, 9);
+      ctx.fillStyle = m.count ? 'rgba(46,196,182,0.16)' : 'rgba(23,58,77,0.07)';
       ctx.fill();
-      drawFishSpecies(ctx, sp, x, y - 8, 74, 1, t, { shadow: !best, alpha: best ? 1 : 0.4, leap: 0 });
-      label(ctx, sp.name, x, y + 30, 10.5, INK, 'center', 800);
-      label(ctx, best ? `★ ${best.toFixed(1)} kg` : '—', x, y + 46, 11, best ? CORAL : '#8aa', 'center', 900);
+      drawFishSpecies(ctx, sp, x, y - 12, 60, 1, t, { shadow: !m.count, alpha: m.count ? 1 : 0.4, leap: 0 });
+      label(ctx, sp.name.length > 15 ? sp.name.slice(0, 14) + '…' : sp.name, x, y + 16, 9.5, INK, 'center', 800);
+      label(ctx, m.count ? `${'★'.repeat(m.stars)}${'☆'.repeat(3 - m.stars)} ${m.bestKg.toFixed(1)}kg` : '—',
+        x, y + 32, 10.5, m.count ? CORAL : '#8aa', 'center', 900);
     });
     panel(ctx, 852, 146, 392, 540, 18);
     label(ctx, `DAY ${G.day.day} AT MARKET`, 1048, 176, 21, INK, 'center', 900);
     label(ctx, `${s.caught} fish · ${s.totalKg.toFixed(1)} kg · ${s.casts} casts`, 1048, 208, 17, TEAL, 'center', 800);
     label(ctx, `Unsold value: ${dayValue(G.day)}◉`, 1048, 240, 20, INK, 'center', 900);
     label(ctx, s.best ? `Best today: ${s.best.name} ${s.best.kg.toFixed(1)} kg` : 'Best today: —', 1048, 270, 16, INK, 'center', 700);
-    G.day.catches.slice(-7).forEach((c, i) => {
-      label(ctx, `${c.name}  ${c.kg.toFixed(1)} kg  ${c.value}◉`, 1048, 306 + i * 26, 15, INK, 'center', 700);
+    G.day.catches.slice(-4).forEach((c, i) => {
+      label(ctx, `${c.name}  ${c.kg.toFixed(1)} kg  ${c.value}◉`, 1048, 302 + i * 24, 15, INK, 'center', 700);
+    });
+    label(ctx, 'LEDGER · FORECAST', 1048, 408, 15, TEAL, 'center', 900);
+    ledgerRows(G.day).slice(-3).forEach((r, i) => {
+      label(ctx, `Day ${r.day}: sold ${r.soldCoins}◉ · contracts ${r.contractsDone}`, 1048, 432 + i * 22, 14, INK, 'center', 700);
+    });
+    forecastFor(G.day.day).forEach((f, i) => {
+      label(ctx, `Day ${f.day}: ${f.weather.icon} ${f.weather.name}`, 1048, 500 + i * 20, 13.5, CORAL, 'center', 800);
     });
     button(922, 512, 252, 52, `Sell all (+${dayValue(G.day)}◉)`, () => {
       const got = sellAll(G.day);
@@ -474,27 +487,27 @@ function drawLogScreen(t) {
     if (next) label(ctx, `Next contract: ${next.title} (+${next.reward}◉)`, 1048, 628, 14, CORAL, 'center', 800);
   } else {
     panel(ctx, 36, 146, 1208, 540, 18);
-    label(ctx, `Purse ${G.coins}◉ — gear truly changes cast distance, lure depth, line tolerance and attraction`, W / 2, 172, 18, INK, 'center', 900);
-    const kinds = [['rod', 'RODS — cast power'], ['lure', 'LURES — depth & action'], ['line', 'LINES — tension tolerance'], ['bait', 'BAITS — attraction']];
+    label(ctx, `Purse ${G.coins}◉ — ${GEAR_SHELF.length} gear: cast power, lure depth, line tolerance, reel drag, bait family`, W / 2, 170, 17, INK, 'center', 900);
+    const kinds = [['rod', 'RODS'], ['lure', 'LURES'], ['line', 'LINES'], ['reel', 'REELS'], ['bait', 'BAITS']];
     kinds.forEach(([kind, title], ki) => {
-      const x = 66 + ki * 302;
-      label(ctx, title, x + 130, 196, 15, TEAL, 'center', 900);
+      const x = 52 + ki * 242;
+      label(ctx, title, x + 114, 192, 15, TEAL, 'center', 900);
       GEAR_SHELF.filter(g => g.kind === kind).forEach((g, i) => {
-        const y = 246 + i * 70;
+        const y = 222 + i * 47;
         const owned = G.owned.has(g.id), equipped = G.gear[kind] === g.id;
         ctx.beginPath();
-        ctx.roundRect(x, y - 30, 262, 62, 12);
+        ctx.roundRect(x, y - 21, 228, 43, 10);
         ctx.fillStyle = equipped ? 'rgba(255,183,3,0.35)' : owned ? 'rgba(46,196,182,0.15)' : 'rgba(23,58,77,0.06)';
         ctx.fill();
         ctx.strokeStyle = equipped ? GOLD : 'rgba(23,58,77,0.3)';
         ctx.lineWidth = equipped ? 3 : 1.5;
         ctx.stroke();
-        label(ctx, g.name, x + 12, y - 12, 15, INK, 'left', 900);
-        label(ctx, g.desc.length > 40 ? g.desc.slice(0, 39) + '…' : g.desc, x + 12, y + 10, 11.5, TEAL, 'left', 700);
+        label(ctx, g.name, x + 10, y - 8, 13, INK, 'left', 900);
+        label(ctx, g.desc.length > 34 ? g.desc.slice(0, 33) + '…' : g.desc, x + 10, y + 9, 10.5, TEAL, 'left', 700);
         label(ctx, equipped ? 'EQUIPPED' : owned ? 'equip' : `${g.price}◉`,
-          x + 250, y - 12, 14, equipped ? CORAL : INK, 'right', 900);
+          x + 218, y - 8, 12.5, equipped ? CORAL : INK, 'right', 900);
         G.buttons.push({
-          x, y: y - 30, w: 262, h: 62, fn: () => {
+          x, y: y - 21, w: 228, h: 43, fn: () => {
             if (owned) { G.gear[kind] = g.id; }
             else if (G.coins >= g.price) {
               G.coins -= g.price; G.owned.add(g.id); G.gear[kind] = g.id;
@@ -546,29 +559,40 @@ function draw(t) {
   }
 }
 
-// ---------- shot staging ----------
+// shots
 function stageShot(name) {
   G.t = 2.35;
   if (name === 'title') { G.screen = 'title'; return; }
   if (name === 'spots') {
     G.screen = 'spots'; G.spotId = 'current-seam'; G.timeIdx = 2;
-    G.unlocked.add('reef-pass');
+    for (const id of ['reef-pass', 'pearl-beds', 'moon-channel']) G.unlocked.add(id);
     return;
   }
   if (name === 'log') {
-    G.screen = 'log'; G.logTab = 'log'; G.coins = 486;
+    G.screen = 'log'; G.logTab = 'log'; G.coins = 2486;
+    G.day = createDay(6);
+    G.weather = weatherForDay(6); G.season = seasonForDay(6);
     const picks = [
-      ['indian-mackerel', 0.8], ['red-snapper', 2.6], ['coral-trout', 3.1],
-      ['giant-trevally', 18.4], ['mahi-mahi', 7.2], ['sailfish', 24.5],
-      ['parrotfish', 1.9], ['yellowfin-tuna', 16.8], ['grouper', 5.4],
-      ['spanish-mackerel', 4.2], ['napoleon-wrasse', 9.6], ['golden-trevally', 6.3],
+      ['indian-mackerel', 0.8, 13], ['red-snapper', 2.6, 6], ['coral-trout', 3.1, 5],
+      ['giant-trevally', 26.4, 3], ['mahi-mahi', 7.2, 4], ['sailfish', 24.5, 2],
+      ['parrotfish', 1.9, 12], ['yellowfin-tuna', 16.8, 2], ['grouper', 5.4, 3],
+      ['spanish-mackerel', 4.2, 5], ['napoleon-wrasse', 9.6, 1], ['golden-trevally', 6.3, 2],
+      ['permit', 5.1, 2], ['bonefish', 3.4, 4], ['tarpon', 18.2, 1], ['barramundi', 8.7, 3],
+      ['coelacanth', 42.0, 1], ['swordfish', 88.0, 1], ['clown-triggerfish', 1.2, 6],
+      ['emperor-angelfish', 0.9, 5], ['moray-eel', 6.8, 2], ['rainbow-runner', 4.9, 3],
     ];
-    for (const [id, kg] of picks) addCatch(G.day, speciesById(id), kg);
-    G.day.casts = 21;
-    G.contractsDone = new Set(CONTRACT_BOARD.slice(0, 3).map(c => c.id));
+    for (const [id, kg, n] of picks) {
+      const sp = speciesById(id);
+      if (sp) for (let i = 0; i < n; i++) addCatch(G.day, sp, kg * (0.7 + i * 0.05));
+    }
+    G.day.casts = 41;
+    G.day.ledger = [
+      { day: 4, soldCoins: 1840, contractsDone: 3 },
+      { day: 5, soldCoins: 2960, contractsDone: 4 },
+    ];
+    G.contractsDone = new Set(CONTRACT_BOARD.slice(0, 9).map(c => c.id));
     return;
   }
-  // cover: the biggest moment, mid-fight at dawn on the seam
   G.screen = 'fish';
   G.spotId = 'current-seam'; G.timeIdx = 0;
   G.coins = 486; G.day = createDay(2); G.day.casts = 14;
@@ -576,19 +600,20 @@ function stageShot(name) {
     ['spanish-mackerel', 4.2], ['grouper', 5.4], ['yellowfin-tuna', 16.8], ['parrotfish', 1.9]]) {
     addCatch(G.day, speciesById(id), kg);
   }
-  G.contractsDone = new Set(CONTRACT_BOARD.slice(0, 3).map(c => c.id));
-  G.seam = { x: 905, width: 168, strength: 0.95 };
+  G.contractsDone = new Set(CONTRACT_BOARD.slice(0, 9).map(c => c.id));
+  G.weather = weatherForDay(9); G.season = seasonForDay(9);
+  G.seam = { x: 905, width: 190, strength: 0.98 };
   const gt = speciesById('giant-trevally');
-  G.hooked = { species: gt, kg: 18.4, onSeam: true };
-  G.fight = createFight(gt, 18.4, gearOf('line'));
-  G.fight.dist = 0.52; G.fight.tension = 0.62; G.fight.stamina = 0.58;
+  G.hooked = { species: gt, kg: 26.4, onSeam: true };
+  G.fight = createFight(gt, 26.4, gearOf('line'), gearOf('reel'));
+  G.fight.dist = 0.55; G.fight.tension = 0.62; G.fight.stamina = 0.58;
   G.fight.phase = 'turn'; G.fight.perfect = true;
   G.phase = 'fight';
   G.reelHeld = true;
-  G.banner = { text: 'PERFECT HOOK!', sub: 'Giant Trevally · 18.4 kg', t: 0.4 };
+  G.banner = { text: 'PERFECT HOOK!', sub: 'Giant Trevally · 26.4 kg · ON THE SEAM ×2', t: 0.4 };
 }
 
-// ---------- input ----------
+// input
 function ensureAudio() { if (!G.audio) G.audio = createAudio(); G.audio.resume(); }
 function press(x, y) {
   ensureAudio();
@@ -619,8 +644,8 @@ addEventListener('keydown', e => {
     e.preventDefault();
     if (G.screen === 'title') { G.screen = 'fish'; placeSeam(); }
     else press(-1, -1);
-  } else if (k >= '1' && k <= '8') {
-    const s = SPOT_TABLE[Number(k) - 1];
+  } else if (SPOT_KEYS.includes(k)) {
+    const s = SPOT_TABLE[SPOT_KEYS.indexOf(k)];
     if (s && G.unlocked.has(s.id)) { G.spotId = s.id; G.screen = 'fish'; placeSeam(); }
     else if (s) say(`${s.name} is locked — finish its contract`, CORAL);
   } else if (k === 't') { G.timeIdx = (G.timeIdx + 1) % 4; placeSeam(); }
@@ -632,7 +657,7 @@ addEventListener('keydown', e => {
 });
 addEventListener('keyup', e => { if (e.key === ' ') release(); });
 
-// ---------- boot ----------
+// boot
 placeSeam();
 if (SHOT) stageShot(SHOT);
 let last = performance.now();
