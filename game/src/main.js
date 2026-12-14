@@ -1,5 +1,5 @@
-// ARUS DAWN — Jukung of the Current Seam. 60 species, 14 spots, 48 gear,
-// 36 contracts, weather + seasons, mastery, ledger. Seam ×2, TENSION fight.
+// ARUS DAWN — Jukung of the Current Seam. Cast the glowing ARUS seam,
+// read the bite, fight the TENSION. 60 species · 14 spots · 48 gear.
 import { SPECIES_TABLE, speciesById } from './data-species.js';
 import { SPOT_TABLE, TIME_TABLE, spotById, timeById, TIME_ORDER } from './data-spots.js';
 import { GEAR_SHELF, CONTRACT_BOARD, gearById, STARTER_GEAR } from './data-gear.js';
@@ -9,7 +9,7 @@ import { drawFishSpecies, drawSplash } from './art-fish.js';
 import {
   mulberry32, castDistance, seamBonus, pickSpecies, rollWeight,
   tellSchedule, createFight, fightStep, hookWindow,
-  weatherForDay, seasonForDay, forecastFor,
+  weatherForDay, seasonForDay, forecastFor, WEATHER_TABLE,
 } from './cast-fight.js';
 import {
   createDay, addCatch, dayValue, sellAll, contractCheck, daySummary,
@@ -282,7 +282,7 @@ function button(x, y, w, h, text, fn, fill = CORAL) {
 }
 function topBand() {
   drawTopBand(ctx, W, {
-    day: G.day.day, spotName: spot().name, timeIdx: G.timeIdx,
+    day: G.day.day, spotName: `${spot().name} · ${G.weather.name}`, timeIdx: G.timeIdx,
     timeNames: TIME_TABLE.map(t => t.name), timeName: time().name,
     coins: G.coins, caught: G.day.catches.length,
     contractsDone: G.contractsDone.size, contractsTotal: CONTRACT_BOARD.length,
@@ -326,14 +326,12 @@ function drawFishScreen(t) {
     drawSplash(ctx, p.x, HORIZON + 140, 1.5, (t * 1.4) % 1, 30);
     drawFishSpecies(ctx, G.hooked.species, p.x, p.y, p.len, -1, t,
       { leap: p.leap, mouthOpen: false, hookAt: true });
-    if (G.hooked.onSeam) chip(ctx, 452, 200, 'ON THE SEAM ×2', TEAL, '#fff', 17);
     const f = G.fight;
     const arrow = f.phase === 'run' ? 'RUNNING ▶ ease off!' : f.phase === 'shake' ? 'HEAD-SHAKE!' : '◀ TURNING — REEL!';
-    chip(ctx, p.x - 118, 188, arrow, f.phase === 'turn' ? TEAL : CORAL, '#fff', 17);
-    panel(ctx, p.x - 110, 248, 220, 20, 10, 'rgba(255,246,227,0.9)');
+    chip(ctx, p.x - 118, 252, arrow, f.phase === 'turn' ? TEAL : CORAL, '#fff', 19);
+    panel(ctx, p.x - 110, 298, 220, 18, 9, 'rgba(255,246,227,0.85)');
     ctx.fillStyle = '#2ec4b6';
-    ctx.fillRect(p.x - 104, 253, 208 * Math.max(0, f.stamina), 10);
-    label(ctx, 'FISH STAMINA', p.x, 238, 12, INK, 'center', 900);
+    ctx.fillRect(p.x - 104, 302, 208 * Math.max(0, f.stamina), 10);
   }
   if (G.phase === 'landed' && G.card) {
     const c = G.card;
@@ -347,7 +345,6 @@ function drawFishScreen(t) {
   }
   drawBoatAndLine(t);
   topBand();
-  chip(ctx, 24, 104, `${G.weather.icon} ${G.weather.name} · ${G.season.name}`, INK, CREAM, 15);
   if (G.phase === 'fight' && G.fight) {
     drawTensionMeter(ctx, W - 94, 248, 296, G.fight.tension);
   }
@@ -364,7 +361,7 @@ function drawFishScreen(t) {
   } else if (G.msg && G.msgT > 0) {
     drawMessage(ctx, W, G.msg.text, G.msg.fill || INK);
   }
-  footer('Hold cast · Space hook/reel · 1-9,0,Q-W-E-R spot · T time · L log · B shop · M mute');
+  footer('Hold to cast · hook on the TAKE · reel when it turns');
 }
 
 const SPOT_POS = [
@@ -386,8 +383,8 @@ function drawSpotsScreen(t) {
     const y = 185 + i * 23, x = ((i * 173 + t * 22) % (W + 120)) - 60;
     ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 54, y); ctx.stroke();
   }
-  bigTitle(ctx, 'CHOOSE YOUR WATER', W / 2, 66, 44, CREAM, INK);
-  label(ctx, 'Spot and hour change the fish, the depth and the ARUS current', W / 2, 108, 19, INK, 'center', 800);
+  bigTitle(ctx, 'CHOOSE YOUR WATER', W / 2, 64, 54, CREAM, INK);
+  label(ctx, '14 waters — spot and hour change the fish', W / 2, 110, 21, INK, 'center', 800);
   SPOT_TABLE.forEach((s, i) => {
     const [x, y] = SPOT_POS[i];
     const locked = !G.unlocked.has(s.id);
@@ -420,9 +417,9 @@ function drawSpotsScreen(t) {
       ctx.strokeStyle = GOLD; ctx.lineWidth = 5; ctx.stroke();
     }
     panel(ctx, x - 104, y + 40, 208, 76, 12, locked ? 'rgba(230,230,220,0.92)' : 'rgba(255,246,227,0.95)');
-    label(ctx, `${SPOT_KEYS[i].toUpperCase()}. ${s.name}`, x, y + 58, 16, locked ? '#5a6b66' : INK, 'center', 900);
+    label(ctx, `${SPOT_KEYS[i].toUpperCase()}. ${s.name}`, x, y + 58, 17, locked ? '#5a6b66' : INK, 'center', 900);
     const blurb = s.blurb.length > 30 ? s.blurb.slice(0, 29) + '…' : s.blurb;
-    label(ctx, locked ? '🔒 finish its contract' : `${s.depthM} m · ${blurb}`, x, y + 78, 11, TEAL, 'center', 700);
+    label(ctx, locked ? '🔒 finish its contract' : `${s.depthM} m · ${blurb}`, x, y + 79, 12, TEAL, 'center', 700);
     label(ctx, 'ARUS', x - 62, y + 100, 12, INK, 'left', 900);
     for (let b = 0; b < 5; b++) {
       ctx.fillStyle = b < Math.round(s.arus * 5) ? TEAL : 'rgba(23,58,77,0.18)';
@@ -435,7 +432,7 @@ function drawSpotsScreen(t) {
   drawTimeDial(ctx, W - 172, 108, 52, G.timeIdx, TIME_TABLE.map(x => x.name));
   button(36, H - 108, 210, 48, '🎣 Fish here', () => { G.screen = 'fish'; placeSeam(); });
   button(262, H - 108, 210, 48, '📖 Log & Shop', () => { G.screen = 'log'; }, TEAL);
-  footer('Click a spot or press 1-9,0,Q-W-E-R · T hour · stronger ARUS = bigger fish on the seam');
+  footer('Stronger ARUS = bigger fish on the seam');
 }
 
 function drawLogScreen(t) {
@@ -448,7 +445,7 @@ function drawLogScreen(t) {
   const s = daySummary(G.day);
   if (G.logTab === 'log') {
     panel(ctx, 36, 146, 796, 540, 18);
-    label(ctx, `${SPECIES_TABLE.length} species — mastery ★ per fish, best weight each`, 434, 170, 19, INK, 'center', 900);
+    label(ctx, `${SPECIES_TABLE.length} species — mastery ★ per fish`, 434, 170, 22, INK, 'center', 900);
     SPECIES_TABLE.forEach((sp, i) => {
       const col = i % 10, row = Math.floor(i / 10);
       const x = 76 + col * 79, y = 222 + row * 86;
@@ -463,19 +460,16 @@ function drawLogScreen(t) {
         x, y + 32, 10.5, m.count ? CORAL : '#8aa', 'center', 900);
     });
     panel(ctx, 852, 146, 392, 540, 18);
-    label(ctx, `DAY ${G.day.day} AT MARKET`, 1048, 176, 21, INK, 'center', 900);
-    label(ctx, `${s.caught} fish · ${s.totalKg.toFixed(1)} kg · ${s.casts} casts`, 1048, 208, 17, TEAL, 'center', 800);
-    label(ctx, `Unsold value: ${dayValue(G.day)}◉`, 1048, 240, 20, INK, 'center', 900);
-    label(ctx, s.best ? `Best today: ${s.best.name} ${s.best.kg.toFixed(1)} kg` : 'Best today: —', 1048, 270, 16, INK, 'center', 700);
-    G.day.catches.slice(-4).forEach((c, i) => {
-      label(ctx, `${c.name}  ${c.kg.toFixed(1)} kg  ${c.value}◉`, 1048, 302 + i * 24, 15, INK, 'center', 700);
+    label(ctx, `DAY ${G.day.day} AT MARKET`, 1048, 184, 24, INK, 'center', 900);
+    label(ctx, `${s.caught} fish · ${s.totalKg.toFixed(1)} kg`, 1048, 224, 20, TEAL, 'center', 800);
+    label(ctx, `Unsold value: ${dayValue(G.day)}◉`, 1048, 266, 24, INK, 'center', 900);
+    label(ctx, s.best ? `Best: ${s.best.name} ${s.best.kg.toFixed(1)} kg` : 'Best: —', 1048, 304, 18, INK, 'center', 700);
+    label(ctx, 'LEDGER · FORECAST', 1048, 356, 16, TEAL, 'center', 900);
+    ledgerRows(G.day).slice(-2).forEach((r, i) => {
+      label(ctx, `Day ${r.day}: sold ${r.soldCoins}◉ · contracts ${r.contractsDone}`, 1048, 386 + i * 26, 16, INK, 'center', 700);
     });
-    label(ctx, 'LEDGER · FORECAST', 1048, 408, 15, TEAL, 'center', 900);
-    ledgerRows(G.day).slice(-3).forEach((r, i) => {
-      label(ctx, `Day ${r.day}: sold ${r.soldCoins}◉ · contracts ${r.contractsDone}`, 1048, 432 + i * 22, 14, INK, 'center', 700);
-    });
-    forecastFor(G.day.day).forEach((f, i) => {
-      label(ctx, `Day ${f.day}: ${f.weather.icon} ${f.weather.name}`, 1048, 500 + i * 20, 13.5, CORAL, 'center', 800);
+    forecastFor(G.day.day).slice(0, 2).forEach((f, i) => {
+      label(ctx, `Day ${f.day}: ${f.weather.icon} ${f.weather.name}`, 1048, 448 + i * 24, 16, CORAL, 'center', 800);
     });
     button(922, 512, 252, 52, `Sell all (+${dayValue(G.day)}◉)`, () => {
       const got = sellAll(G.day);
@@ -520,7 +514,7 @@ function drawLogScreen(t) {
   }
   if (G.msg && G.msgT > 0) drawMessage(ctx, W, G.msg.text, G.msg.fill || INK);
   button(36, H - 108, 210, 48, '🎣 Back to fishing', () => { G.screen = 'fish'; });
-  footer('L log · B shop · Esc back · contracts unlock hidden water');
+  footer('Contracts unlock hidden water');
 }
 
 function drawTitleScreen(t) {
@@ -562,7 +556,11 @@ function draw(t) {
 // shots
 function stageShot(name) {
   G.t = 2.35;
-  if (name === 'title') { G.screen = 'title'; return; }
+  if (name === 'title') {
+    G.screen = 'title';
+    G.weather = WEATHER_TABLE[0]; G.season = seasonForDay(15);
+    return;
+  }
   if (name === 'spots') {
     G.screen = 'spots'; G.spotId = 'current-seam'; G.timeIdx = 2;
     for (const id of ['reef-pass', 'pearl-beds', 'moon-channel']) G.unlocked.add(id);
@@ -601,16 +599,16 @@ function stageShot(name) {
     addCatch(G.day, speciesById(id), kg);
   }
   G.contractsDone = new Set(CONTRACT_BOARD.slice(0, 9).map(c => c.id));
-  G.weather = weatherForDay(9); G.season = seasonForDay(9);
+  G.weather = WEATHER_TABLE[0]; G.season = seasonForDay(15);
   G.seam = { x: 905, width: 190, strength: 0.98 };
   const gt = speciesById('giant-trevally');
   G.hooked = { species: gt, kg: 26.4, onSeam: true };
   G.fight = createFight(gt, 26.4, gearOf('line'), gearOf('reel'));
-  G.fight.dist = 0.55; G.fight.tension = 0.62; G.fight.stamina = 0.58;
-  G.fight.phase = 'turn'; G.fight.perfect = true;
+  G.fight.dist = 0.6; G.fight.tension = 0.62; G.fight.stamina = 0.58;
+  G.fight.phase = 'shake'; G.fight.perfect = true;
   G.phase = 'fight';
   G.reelHeld = true;
-  G.banner = { text: 'PERFECT HOOK!', sub: 'Giant Trevally · 26.4 kg · ON THE SEAM ×2', t: 0.4 };
+  G.banner = { text: 'PERFECT HOOK!', sub: 'Giant Trevally 26.4 kg — ON THE SEAM ×2', t: 0.4 };
 }
 
 // input
