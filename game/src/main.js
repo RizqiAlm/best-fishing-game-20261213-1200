@@ -214,8 +214,8 @@ function update(dt) {
 function drawScene(t) {
   const sp = spot(), tm = time();
   drawSky(ctx, W, H, sp, tm, t);
-  drawVolcano(ctx, 1050, HORIZON + 6, 0.92, tm);
-  drawVolcano(ctx, 120, HORIZON + 4, 0.5, tm);
+  drawVolcano(ctx, 1180, HORIZON + 6, 0.58, tm);
+  drawVolcano(ctx, 105, HORIZON + 4, 0.46, tm);
   drawWater(ctx, W, H, sp, tm, t, HORIZON);
   drawSpotFeature(ctx, sp, W, HORIZON, t, tm);
   drawCurrentSeam(ctx, G.seam, W, HORIZON, t);
@@ -261,10 +261,10 @@ function drawBoatAndLine(t) {
 function fishPos() {
   const f = G.fight;
   const dist = f ? f.dist : 0.5;
-  const x = BOAT.x + 300 + dist * 560;
-  const leap = f && (f.phase === 'shake' || dist < 0.35) ? 0.85 : 0.25;
-  const y = HORIZON + 134 - leap * 116 + Math.sin(G.t * 3.1) * 8;
-  const len = 200 + Math.min(330, (G.hooked ? G.hooked.kg : 4) * 15);
+  const x = 640 + dist * 360;
+  const leap = f && (f.phase === 'shake' || dist < 0.35) ? 0.95 : 0.25;
+  const y = HORIZON + 108 - leap * 138 + Math.sin(G.t * 3.1) * 8;
+  const len = 190 + Math.min(240, (G.hooked ? G.hooked.kg : 4) * 9);
   return { x, y, len, leap, mouth: { x: x - len * 0.46, y: y - 6 } };
 }
 
@@ -323,15 +323,15 @@ function drawFishScreen(t) {
   if (G.splashAt) drawSplash(ctx, G.splashAt.x, G.splashAt.y, 1.1, G.splashAt.t, 22);
   if (G.phase === 'fight' && G.fight && G.hooked) {
     const p = fishPos();
-    drawSplash(ctx, p.x, HORIZON + 140, 1.5, (t * 1.4) % 1, 30);
+    drawSplash(ctx, p.x, HORIZON + 128, 1.5, (t * 1.4) % 1, 30);
     drawFishSpecies(ctx, G.hooked.species, p.x, p.y, p.len, -1, t,
       { leap: p.leap, mouthOpen: false, hookAt: true });
     const f = G.fight;
     const arrow = f.phase === 'run' ? 'RUNNING ▶ ease off!' : f.phase === 'shake' ? 'HEAD-SHAKE!' : '◀ TURNING — REEL!';
-    chip(ctx, p.x - 118, 252, arrow, f.phase === 'turn' ? TEAL : CORAL, '#fff', 19);
-    panel(ctx, p.x - 110, 298, 220, 18, 9, 'rgba(255,246,227,0.85)');
+    chip(ctx, p.x - 118, 618, arrow, f.phase === 'turn' ? TEAL : CORAL, '#fff', 19);
+    panel(ctx, p.x - 110, 656, 220, 18, 9, 'rgba(255,246,227,0.85)');
     ctx.fillStyle = '#2ec4b6';
-    ctx.fillRect(p.x - 104, 302, 208 * Math.max(0, f.stamina), 10);
+    ctx.fillRect(p.x - 104, 660, 208 * Math.max(0, f.stamina), 10);
   }
   if (G.phase === 'landed' && G.card) {
     const c = G.card;
@@ -361,7 +361,7 @@ function drawFishScreen(t) {
   } else if (G.msg && G.msgT > 0) {
     drawMessage(ctx, W, G.msg.text, G.msg.fill || INK);
   }
-  footer('Hold to cast · hook on the TAKE · reel when it turns');
+  footer('cast the seam · hook the TAKE · reel on the turn');
 }
 
 const SPOT_POS = [
@@ -521,11 +521,11 @@ function drawTitleScreen(t) {
   const sp = spotById('current-seam'), tm = timeById('dawn');
   const keepSpot = G.spotId, keepTime = G.timeIdx, keepSeam = G.seam;
   G.spotId = 'current-seam'; G.timeIdx = 0;
-  G.seam = { x: 655, width: 150, strength: 0.9 };
+  G.seam = { x: 856, width: 132, strength: 0.9 };
   drawScene(t);
   const gt = speciesById('giant-trevally');
-  drawSplash(ctx, 905, HORIZON + 138, 1.6, (t * 1.3) % 1, 30);
-  drawFishSpecies(ctx, gt, 905, HORIZON + 18, 405, -1, t, { leap: 0.9, mouthOpen: false });
+  drawSplash(ctx, 856, HORIZON + 128, 1.6, (t * 1.3) % 1, 30);
+  drawFishSpecies(ctx, gt, 856, HORIZON - 22, 430, -1, t, { leap: 0.95, mouthOpen: false });
   drawJukung(ctx, 330, 500, 1.18, t, { lean: 0.05, sail: true });
   drawFisherman(ctx, 360, 432, 1.18, { rodAngle: -0.62, bend: 0.45, reel: true, lean: 0.3 }, t);
   G.spotId = keepSpot; G.timeIdx = keepTime; G.seam = keepSeam;
@@ -600,11 +600,11 @@ function stageShot(name) {
   }
   G.contractsDone = new Set(CONTRACT_BOARD.slice(0, 9).map(c => c.id));
   G.weather = WEATHER_TABLE[0]; G.season = seasonForDay(15);
-  G.seam = { x: 905, width: 190, strength: 0.98 };
+  G.seam = { x: 884, width: 132, strength: 0.98 };
   const gt = speciesById('giant-trevally');
   G.hooked = { species: gt, kg: 26.4, onSeam: true };
   G.fight = createFight(gt, 26.4, gearOf('line'), gearOf('reel'));
-  G.fight.dist = 0.6; G.fight.tension = 0.62; G.fight.stamina = 0.58;
+  G.fight.dist = 0.68; G.fight.tension = 0.62; G.fight.stamina = 0.58;
   G.fight.phase = 'shake'; G.fight.perfect = true;
   G.phase = 'fight';
   G.reelHeld = true;
