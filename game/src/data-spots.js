@@ -91,8 +91,8 @@ export const TIME_ORDER = ['dawn', 'noon', 'dusk', 'night'];
 
 export const TIME_TABLE = [
   {
-    id: 'dawn', name: 'Dawn', skyTop: '#5a7dc9', skyBot: '#ffb37d',
-    sunX: 0.18, sunY: 0.42, sunColor: '#ffd98a', sunR: 34,
+    id: 'dawn', name: 'Dawn', skyTop: '#4a6fc4', skyBot: '#ffb37d',
+    sunX: 0.66, sunY: 0.54, sunColor: '#ffd98a', sunR: 118,
     light: 'rgba(255, 178, 110, 0.16)', arusMul: 1.25, starAlpha: 0.15,
   },
   {
