@@ -51,7 +51,7 @@ export function drawSky(ctx, W, H, spot, time, t) {
   c.fillStyle = disc; c.beginPath(); c.arc(sx, sy, sr, 0, TAU); c.fill();
   c.strokeStyle = rg(255,255,255,0.65); c.lineWidth = 2;
   c.beginPath(); c.arc(sx, sy, sr-1, 0, TAU); c.stroke();
-  for (const [n, ly, ls, v, a, seed] of [[5,52,.55,4,.55,100],[4,118,.85,7,.8,200],[3,196,1.25,11,.95,300]]) {
+  for (const [n, ly, ls, v, a, seed] of [[3,44,.5,4,.4,100],[2,104,.7,7,.55,200]]) {
     const span = W + 420;
     for (let i = 0; i < n; i++) cloud(c, ((hs(seed+i)*span + t*v) % span) - 210,
       ly + hs(seed+i*3)*44 + Math.sin(t*0.25+i*2.1)*3, ls*(0.8+hs(seed+i*5)*0.5), a);
@@ -169,7 +169,7 @@ export function drawWater(ctx, W, H, spot, time, t, horizonY) {
 export function drawCurrentSeam(ctx, seam, W, horizonY, t) {
   if (!seam) return;
   const c = ctx, str = clamp(seam.strength ?? 0.5, 0, 1), cx = seam.x, hz = horizonY;
-  const baseW = (seam.width || 90)*(0.75+str*0.6), bottom = 800, rows = 26;
+  const baseW = (seam.width || 90)*(0.55+str*0.42), bottom = 800, rows = 26;
   const edge = (side, k) => [
     cx + side*baseW*(0.30+0.70*k)*0.5
       + Math.sin(k*15-t*2.6+side*2.2)*(5+k*15) + Math.sin(k*6.3-t*1.4)*(4+k*9),
@@ -180,13 +180,13 @@ export function drawCurrentSeam(ctx, seam, W, horizonY, t) {
     c.closePath(); c.fill(); };
   c.save(); c.shadowColor = rg(120,255,235,0.85); c.shadowBlur = 26+str*34;
   const g = c.createLinearGradient(0, hz, 0, bottom);
-  g.addColorStop(0, rg(190,255,245,0.30+str*0.35));
-  g.addColorStop(0.55, rg(90,240,225,0.38+str*0.40));
-  g.addColorStop(1, rg(60,220,235,0.30+str*0.38));
+  g.addColorStop(0, rg(190,255,245,0.16+str*0.20));
+  g.addColorStop(0.55, rg(90,240,225,0.20+str*0.24));
+  g.addColorStop(1, rg(60,220,235,0.16+str*0.22));
   c.fillStyle = g; band(1); c.restore();
   const core = c.createLinearGradient(cx-baseW*0.3, 0, cx+baseW*0.3, 0);
   core.addColorStop(0, rg(255,255,255,0));
-  core.addColorStop(0.5, rg(255,255,255,0.30+str*0.45));
+  core.addColorStop(0.5, rg(255,255,255,0.18+str*0.28));
   core.addColorStop(1, rg(255,255,255,0));
   c.fillStyle = core; band(0.45);
   for (const side of [-1, 1]) {
