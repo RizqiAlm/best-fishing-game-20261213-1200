@@ -179,8 +179,8 @@ export function drawFishSpecies(ctx, species, x, y, len, dir, t, opts = {}) {
   path.closePath();
   if (shadow) { ctx.fillStyle = SH; ctx.fill(path); ctx.restore(); return; }
   const grad = ctx.createLinearGradient(0, -H * 0.62, 0, H * 0.62);
-  grad.addColorStop(0, dark(body, 0.42)); grad.addColorStop(0.3, dark(body, 0.12));
-  grad.addColorStop(0.52, body); grad.addColorStop(0.74, mix(body, belly, 0.62));
+  grad.addColorStop(0, dark(body, 0.3)); grad.addColorStop(0.3, lite(body, 0.12));
+  grad.addColorStop(0.52, lite(body, 0.28)); grad.addColorStop(0.74, mix(body, belly, 0.62));
   grad.addColorStop(1, belly);
   ctx.fillStyle = grad; ctx.fill(path);
 
