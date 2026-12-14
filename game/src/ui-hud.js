@@ -155,13 +155,13 @@ export function drawPowerMeter(ctx, x, y, power) {
 }
 
 export function drawCatchBanner(ctx, W, text, sub, scale = 1) {
-  const y = 138;
+  const y = 152;
   ctx.save();
   ctx.translate(W / 2, y);
   ctx.scale(scale, scale);
   ctx.rotate(-0.02);
-  bigTitle(ctx, text, 0, 0, 54, GOLD, INK);
-  if (sub) bigTitle(ctx, sub, 0, 48, 34, '#ffffff', INK);
+  bigTitle(ctx, text, 0, 0, 76, GOLD, INK);
+  if (sub) bigTitle(ctx, sub, 0, 60, 38, '#ffffff', INK);
   ctx.restore();
 }
 
